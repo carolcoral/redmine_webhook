@@ -151,14 +151,26 @@
       <% end %>
     </div>
     
-    <div style="margin-bottom: 15px; padding: 10px; background-color: #fff3cd; border-left: 4px solid #ffc107; border-radius: 3px;">
-      <p style="margin: 0; font-weight: bold; color: #856404;">💡 重要提示：关于@功能</p>
-      <p style="margin: 5px 0 0 0; color: #856404; font-size: 0.9em;">
-        • 如需实现真正的钉钉@功能，需安装 
-        <strong style="color: #d39e00;">redmine_users</strong> 插件以获取用户手机号<br>
-        • 指派人信息需要在users表中存在phone字段并填写手机号<br>
-        • 未安装redmine_users插件时，仅显示@昵称，无法真正@提醒
+    <div style="margin-bottom: 15px; padding: 12px; background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%); border-left: 4px solid #ffc107; border-radius: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+      <p style="margin: 0; font-weight: bold; color: #856404; font-size: 14px; display: flex; align-items: center;">
+        <span style="margin-right: 8px; font-size: 18px;">🔔</span>
+        💡 智能@提醒功能
       </p>
+      <div style="margin: 8px 0 0 0; padding: 8px; background-color: rgba(255,255,255,0.5); border-radius: 3px;">
+        <p style="margin: 0 0 8px 0; color: #856404; font-size: 13px; font-weight: bold;">🎯 功能说明：</p>
+        <p style="margin: 0 0 6px 0; color: #856404; font-size: 13px;">
+          • <strong>必须</strong>在模板中使用 <code style="background: #fff; padding: 2px 6px; border-radius: 3px; font-family: 'Courier New', monospace; font-size: 12px; border: 1px solid #ddd;">${assigned_to}</code> 变量才会触发@提醒
+        </p>
+        <p style="margin: 0 0 6px 0; color: #856404; font-size: 13px;">
+          • 系统会自动从自定义字段中获取指派人手机号
+        </p>
+        <p style="margin: 0 0 6px 0; color: #856404; font-size: 13px;">
+          • 有手机号：钉钉<strong style="color: #d35400;">强提醒</strong> ⚡ | 无手机号：仅显示@昵称
+        </p>
+        <p style="margin: 0; color: #856404; font-size: 13px;">
+          • Markdown格式：@信息直接嵌入消息内容 | 纯文本格式：使用at参数
+        </p>
+      </div>
     </div>
     
     <table class="list">

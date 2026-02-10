@@ -1,65 +1,69 @@
-# Redmine Webhook Plugin
-
-Redmine webhook通知插件，支持钉钉自定义机器人消息通知，实现项目任务状态变更的实时通知。
+# Redmine Webhook Plugin 🚀
 
 [![Redmine](https://img.shields.io/badge/Redmine-6.1%2B-blue)](https://www.redmine.org/)
 [![Ruby](https://img.shields.io/badge/Ruby-2.7%2B-red)](https://www.ruby-lang.org/)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.0.2-orange)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.3-orange)](CHANGELOG.md)
+
+Redmine webhook通知插件，支持钉钉自定义机器人消息通知，实现项目任务状态变更的实时通知。
 
 ## ✨ 核心特性
 
-- **项目级独立配置**: 每个项目可独立设置Webhook
-- **状态多选控制**: 自由选择哪些状态变更时触发通知
-- **富文本模板**: 支持Markdown和HTML格式
-- **智能变量替换**: 9个内置占位符自动替换
-- **钉钉签名验证**: 支持钉钉机器人安全设置
-- **子项目同步**: 一键将配置同步到所有子项目
-- **智能@提醒**: 自动@任务指派人（钉钉）
-- **模块感知**: 自动检测子项目是否启用webhook模块
+- **智能@提醒**：自动@任务指派人，支持手机号强提醒（v1.0.3）
+- **子项目同步**：一键同步配置到所有子项目（v1.0.3）
+- **富文本模板**：支持Markdown和HTML格式
+- **状态多选**：自由选择触发通知的状态
+- **钉钉签名验证**：支持机器人安全设置
 
-## 📦 快速安装
+## 🚀 快速开始（3分钟上手）
+
+### 1. 安装插件
 
 ```bash
 cd /path/to/redmine/plugins
-git clone https://github.com/carolcoral/redmine_webhook.git
+git clone https://github.com/carolcoral/redmine_webhook.git redmine_webhook
 cd /path/to/redmine
 bundle install
 bundle exec rake redmine:plugins:migrate RAILS_ENV=production
-# 重启Redmine服务
 ```
 
-## ⚙️ 配置指南
+### 2. 重启Redmine
 
-### 1. 钉钉机器人设置
+```bash
+touch tmp/restart.txt  # 或重启你的Redmine服务
+```
 
-1. 在钉钉群中添加自定义机器人
-2. 获取Webhook URL：`https://oapi.dingtalk.com/robot/send?access_token=xxx`
-3. （可选）配置签名验证并获取密钥
+### 3. 配置钉钉机器人
 
-### 2. 插件配置
+1. 钉钉群 → 群设置 → 智能群助手 → 添加机器人 → 自定义
+2. 复制Webhook URL：`https://oapi.dingtalk.com/robot/send?access_token=xxx`
+3. （可选）启用签名验证并复制密钥
 
-进入项目 → Webhook菜单 → 配置参数：
+### 4. 配置插件
 
-- **启用Webhook**: 勾选激活通知
-- **Webhook地址**: 填写钉钉机器人完整URL
-- **密钥令牌**: 填写签名密钥（如启用签名验证）
-- **通知模板**: 为每个状态自定义消息内容
+进入项目 → Webhook菜单：
 
-### 3. 选择通知状态
+- ✅ **启用Webhook**：勾选
+- 🔗 **Webhook地址**：粘贴钉钉URL
+- 🔑 **密钥令牌**：粘贴签名密钥（如启用）
+- 📝 **通知模板**：使用示例模板
 
-在"启用通知的任务状态"区域：
-- 勾选需要触发通知的任务状态
-- 使用"全选"/"全不选"快速操作
-- 必须至少勾选一个状态
+**示例模板：**
+```
+${user} 更新了任务 "${task}"
+状态：${status}
+项目：${project}
 
-### 4. 子项目同步（可选）
+查看详情：${url}
+```
 
-在"同步配置到子项目"区域：
-- 选择需要同步配置的子项目
-- 自动检测子项目是否启用了webhook模块
-- 未启用webhook模块的子项目将自动禁用webhook
-- 支持多级子项目（递归同步）
+### 5. 测试通知
+
+1. 创建或更新任务
+2. 变更到已配置的状态
+3. 查看钉钉是否收到通知
+
+> 💡 **提示**：首次使用建议先创建测试任务验证
 
 ## 📝 通知模板
 
@@ -77,87 +81,130 @@ bundle exec rake redmine:plugins:migrate RAILS_ENV=production
 | `${tracker}` | 跟踪类型 | Bug |
 | `${assigned_to}` | 指派人 | 李四 |
 
-### 智能@提醒
+### 模板示例
 
-当通知内容包含`${assigned_to}`变量或任务有指派人时，钉钉消息会自动@对应人员。
-
-**重要说明：**
-
-- 如需实现真正的钉钉@功能，需要：
-  1. 安装[redmine_users](https://github.com/carolcoral/redmine_users)插件获取用户手机号
-  2. 用户填写了手机号
-  3. 用户手机号与钉钉中手机号一致
-
-**示例：**
-```markdown
+**基础模板：**
+```
 ${user} 更新了任务 "${task}"
 状态：${status}
-指派人：${assigned_to}
+项目：${project}
 
 查看详情：${url}
 ```
 
-**效果：**
-- ✅ 有手机号：钉钉会真正@指派人，并发送强提醒
-- ⚠️ 无手机号：消息中显示`@李四`，但不会触发真正的@提醒
-
-> **提示**: 如需批量管理用户手机号，建议配合使用redmine_users插件。
-
-### 模板示例
-
-**Markdown格式（支持HTML）:**
+**Markdown模板：**
 ```markdown
-## ${project} - 任务更新
+## 📋 ${project} - 任务更新
 
-**任务:** ${task}  
-**状态:** ${status}  
-**操作人:** ${user}  
-**指派人:** ${assigned_to}
-
-> ${notes}
+**任务：** ${task}
+**状态：** ${status}
+**操作人：** ${user}
+**指派人：** ${assigned_to}
 
 [查看详情](${url})
 ```
 
-**纯文本格式:**
+> 🔍 **格式说明**：系统会根据模板内容自动检测使用Markdown还是纯文本
+
+## 🔔 智能@提醒（v1.0.3）
+
+在模板中使用`${assigned_to}`变量，自动@任务指派人。
+
+### ⚡ 快速配置
+
+**步骤 1：创建自定义字段**
+
+管理 → 自定义字段 → 新建：
+- 类型：**用户**
+- 名称：**手机号**（必须精确匹配）
+- 启用：**☑️ 用户**
+
+**步骤 2：填写手机号**
+
+管理 → 用户 → 编辑用户 → 手机号字段 → 填写钉钉绑定手机号
+
+**步骤 3：在模板中使用**
+
 ```
-${user} 更新了 ${task} 状态为 ${status}
-项目: ${project}
-详情: ${url}
+${user} 更新了任务 "${task}"
+指派人：${assigned_to}
 ```
 
-## 🎯 使用场景
+### ✅ 效果
 
-- **任务创建**: 新任务提交时通知团队
-- **状态流转**: 任务状态变更时自动提醒
-- **关键状态**: 仅"已完成"等关键状态通知负责人
-- **全流程跟踪**: 所有状态变化实时同步
-- **项目层级同步**: 父项目配置一键同步到所有子项目
-- **团队协作**: 自动@相关成员，提升响应效率
+| 状态 | 效果 |
+|-----|------|
+| 有手机号 | 🚨 **强提醒**（弹窗+红色标记） |
+| 无手机号 | 💬 仅显示@昵称 |
 
-## 🔧 技术栈
+### ⚠️ 重要规则
 
-- **Redmine**: 6.1+
-- **Ruby**: 2.7+
-- **Rails**: 6.1+ (兼容 Rails 7.2)
-- **数据库**: SQLite/PostgreSQL/MySQL
-- **消息格式**: Markdown/纯文本（自动检测）
+- **必须**在模板中使用`${assigned_to}`才会触发@功能
+- 纯文本格式使用`atMobiles`参数（强提醒）
+- Markdown格式@信息嵌入文本（效果有限）
+
+## 🔄 子项目同步（v1.0.3）
+
+一键将配置同步到所有子项目。
+
+### 使用方法
+
+1. 在webhook配置页面，找到"同步配置到子项目"
+2. 选择需要同步的子项目
+3. 点击保存
+
+### 智能特性
+
+- ✅ **自动检测模块**：未启用webhook模块的子项目自动跳过
+- ✅ **智能冲突处理**：已存在配置时更新，不存在时创建
+- ✅ **事务保护**：使用数据库事务确保一致性
+- ✅ **统计反馈**：显示同步结果
+
+## 🐛 常见问题
+
+<details>
+<summary>Q1: 配置后收不到通知？</summary>
+
+检查清单：
+1. ✅ Webhook是否启用
+2. ✅ Webhook URL是否正确
+3. ✅ 是否勾选了对应的状态
+4. ✅ 查看日志：`log/production.log`（搜索`[Webhook]`）
+</details>
+
+<details>
+<summary>Q2: @提醒不生效？</summary>
+
+检查清单：
+1. ✅ 模板是否包含`${assigned_to}`变量
+2. ✅ 是否创建了"手机号"自定义字段
+3. ✅ 用户是否填写了手机号
+4. ✅ 是否为纯文本格式（Markdown效果有限）
+</details>
+
+<details>
+<summary>Q3: 子项目同步失败？</summary>
+
+检查清单：
+1. ✅ 子项目是否启用了webhook模块
+2. ✅ 是否有权限访问子项目
+3. ✅ 查看日志中的错误信息
+</details>
+
+## 🔗 相关链接
+
+- 📖 [详细更新日志](CHANGELOG.md)
+- 🐛 [问题反馈](https://github.com/carolcoral/redmine_webhook/issues)
+- ⭐ [项目主页](https://github.com/carolcoral/redmine_webhook)
+- 📄 [MIT许可证](LICENSE)
 
 ## 📄 许可证
 
-MIT License - 查看 [LICENSE](LICENSE) 文件
-
-## 📋 更新日志
-
-详细的版本更新记录请查看 [CHANGELOG.md](CHANGELOG.md) 文件。
-
-## 🤝 贡献
-
-欢迎提交Issue和Pull Request！
+MIT License
 
 ## 👤 作者
 
 **carolcoral**
 
 - GitHub: [@carolcoral](https://github.com/carolcoral)
-- 项目地址: [https://github.com/carolcoral/redmine_webhook](https://github.com/carolcoral/redmine_webhook)
+- 项目地址: https://github.com/carolcoral/redmine_webhook
