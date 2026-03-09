@@ -149,9 +149,10 @@ class WebhookSettingsController < ApplicationController
 
     Rails.logger.info "[Webhook] Updating task reminder: project_id=#{@project.id}, enabled=#{enabled}, reminder_time=#{reminder_time}"
     Rails.logger.info "[Webhook] reminder_time class: #{reminder_time.class}"
+    Rails.logger.info "[Webhook] System timezone: #{Time.now.zone}"
     Rails.logger.info "[Webhook] Before update: #{@task_reminder.inspect}"
 
-    # 如果reminder_time是字符串，转换为Time对象
+    # 如果reminder_time是字符串，转换为Time对象（使用UTC时区）
     if reminder_time.is_a?(String)
       # 移除可能的秒数部分
       if reminder_time =~ /\A(\d{2}):(\d{2}):(\d{2})\z/
@@ -159,26 +160,26 @@ class WebhookSettingsController < ApplicationController
         Rails.logger.info "[Webhook] Removed seconds from time string: #{reminder_time}"
       end
 
-      # 将HH:mm字符串转换为Time对象
+      # 将HH:mm字符串转换为Time对象（使用UTC时区）
       begin
-        reminder_time = Time.parse(reminder_time)
-        Rails.logger.info "[Webhook] Converted string to Time: #{reminder_time}"
+        reminder_time = Time.strptime(reminder_time, '%H:%M').utc
+        Rails.logger.info "[Webhook] Converted string to Time (UTC): #{reminder_time}, zone: #{reminder_time.zone}"
       rescue => e
         Rails.logger.error "[Webhook] Failed to parse time: #{e.message}"
-        reminder_time = Time.parse('09:00')
+        reminder_time = Time.strptime('09:00', '%H:%M').utc
       end
     end
 
     # 如果reminder_time为空或无效，使用默认值
     if reminder_time.blank?
-      reminder_time = Time.parse('09:00')
+      reminder_time = Time.strptime('09:00', '%H:%M').utc
       Rails.logger.warn "[Webhook] Invalid or empty reminder_time, using default: #{reminder_time}"
     end
 
-    Rails.logger.info "[Webhook] Final reminder_time value: #{reminder_time}, class: #{reminder_time.class}"
+    Rails.logger.info "[Webhook] Final reminder_time value: #{reminder_time}, class: #{reminder_time.class}, zone: #{reminder_time.zone}"
 
     if @task_reminder.update(enabled: enabled, reminder_time: reminder_time)
-      Rails.logger.info "[Webhook] Task reminder updated successfully: enabled=#{@task_reminder.enabled}, time=#{@task_reminder.reminder_time}"
+      Rails.logger.info "[Webhook] Task reminder updated successfully: enabled=#{@task_reminder.enabled}, time=#{@task_reminder.reminder_time}, zone: #{@task_reminder.reminder_time.zone}"
       Rails.logger.info "[Webhook] After update: #{@task_reminder.inspect}"
     else
       Rails.logger.error "[Webhook] Failed to update task reminder: #{@task_reminder.errors.full_messages.join(', ')}"

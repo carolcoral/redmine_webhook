@@ -12,11 +12,11 @@ class TaskReminder < ActiveRecord::Base
 
     # 如果是新记录，设置默认值
     if reminder.new_record?
-      reminder.reminder_time = Time.parse('09:00')
+      reminder.reminder_time = parse_time_string('09:00')
       reminder.enabled = false
     # 如果是已存在的记录但字段为nil或空，也设置默认值
     else
-      reminder.reminder_time = Time.parse('09:00') if reminder.reminder_time.nil? || reminder.reminder_time.blank?
+      reminder.reminder_time = parse_time_string('09:00') if reminder.reminder_time.nil? || reminder.reminder_time.blank?
       reminder.enabled = false if reminder.enabled.nil?
     end
 
@@ -25,7 +25,9 @@ class TaskReminder < ActiveRecord::Base
 
   # 获取格式化的提醒时间（HH:mm格式）
   def formatted_reminder_time
-    reminder_time.strftime('%H:%M') if reminder_time
+    return '09:00' unless reminder_time
+    # 使用UTC时区来获取时间，避免时区转换
+    reminder_time.utc.strftime('%H:%M')
   end
 
   private
@@ -48,5 +50,11 @@ class TaskReminder < ActiveRecord::Base
     else
       errors.add(:reminder_time, "必须为HH:mm格式")
     end
+  end
+
+  # 将时间字符串解析为Time对象（使用UTC时区）
+  def self.parse_time_string(time_str)
+    # 使用UTC时区解析时间字符串
+    Time.strptime(time_str, '%H:%M').utc
   end
 end
