@@ -8,6 +8,12 @@ class WebhookSettingsController < ApplicationController
   def index
     @webhook_config = WebhookConfig.for_project(@project)
     @task_reminder = TaskReminder.for_project(@project)
+
+    Rails.logger.info "[Webhook] Index: project_id=#{@project.id}"
+    Rails.logger.info "[Webhook] Index: @task_reminder=#{@task_reminder.inspect}"
+    Rails.logger.info "[Webhook] Index: @task_reminder.enabled=#{@task_reminder.enabled}"
+    Rails.logger.info "[Webhook] Index: @task_reminder.reminder_time=#{@task_reminder.reminder_time}"
+
     @issue_statuses = IssueStatus.sorted.to_a
     @sub_projects = find_all_descendants(@project.id)
 
@@ -20,6 +26,11 @@ class WebhookSettingsController < ApplicationController
   def update
     @webhook_config = WebhookConfig.for_project(@project)
     @task_reminder = TaskReminder.for_project(@project)
+
+    # 调试日志：打印接收到的参数
+    Rails.logger.info "[Webhook] Received params: #{params.inspect}"
+    Rails.logger.info "[Webhook] task_reminder_enabled: #{params[:task_reminder_enabled]}"
+    Rails.logger.info "[Webhook] task_reminder_reminder_time: #{params[:task_reminder_reminder_time]}"
 
     # 确保 enabled_statuses 是数组
     if params[:webhook_config] && params[:webhook_config][:enabled_statuses].present?
@@ -136,10 +147,21 @@ class WebhookSettingsController < ApplicationController
     enabled = params[:task_reminder_enabled] == '1'
     reminder_time = params[:task_reminder_reminder_time]
 
+    Rails.logger.info "[Webhook] Updating task reminder: project_id=#{@project.id}, enabled=#{enabled}, reminder_time=#{reminder_time}"
+    Rails.logger.info "[Webhook] Before update: #{@task_reminder.inspect}"
+
+    # 如果reminder_time为空或无效，使用默认值
+    if reminder_time.blank? || !reminder_time.match?(/\A([01]\d|2[0-3]):([0-5]\d)\z/)
+      reminder_time = '09:00'
+      Rails.logger.warn "[Webhook] Invalid or empty reminder_time, using default: #{reminder_time}"
+    end
+
     if @task_reminder.update(enabled: enabled, reminder_time: reminder_time)
-      Rails.logger.info "[Webhook] Task reminder updated: enabled=#{enabled}, time=#{reminder_time}"
+      Rails.logger.info "[Webhook] Task reminder updated successfully: enabled=#{@task_reminder.enabled}, time=#{@task_reminder.reminder_time}"
+      Rails.logger.info "[Webhook] After update: #{@task_reminder.inspect}"
     else
       Rails.logger.error "[Webhook] Failed to update task reminder: #{@task_reminder.errors.full_messages.join(', ')}"
+      Rails.logger.error "[Webhook] Task reminder errors: #{@task_reminder.errors.inspect}"
       # 不抛出异常，避免影响主配置的保存
     end
   end

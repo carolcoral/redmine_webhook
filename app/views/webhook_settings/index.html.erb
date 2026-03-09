@@ -20,26 +20,30 @@
       <%= f.text_field :secret_token, :size => 60 %>
       <em class="info"><%= l(:text_webhook_secret_token_info) %></em>
     </p>
-
-    <!-- 任务提醒模块 -->
-    <p style="border-top: 1px solid #eee; padding-top: 15px; margin-top: 15px;">
-      <strong><%= l(:label_task_reminder_settings) %></strong>
-      <em class="info" style="display: block; margin-top: 5px;"><%= l(:text_task_reminder_info) %></em>
-    </p>
-
-    <p>
-      <%= check_box_tag 'task_reminder_enabled', '1', @task_reminder&.enabled, :id => 'task_reminder_enabled' %>
-      <%= hidden_field_tag 'task_reminder_enabled', '0' %>
-      <%= label_tag 'task_reminder_enabled', l(:label_reminder_enabled) %>
-      <em class="info"><%= l(:text_reminder_enabled_info) %></em>
-    </p>
-
-    <p>
-      <%= label_tag 'task_reminder_reminder_time', l(:label_reminder_time) %>
-      <%= time_field_tag 'task_reminder_reminder_time', @task_reminder&.reminder_time || '09:00', :size => 5, :step => 15 %>
-      <em class="info"><%= l(:text_reminder_time_info) %></em>
-    </p>
   </div>
+
+  <!-- 任务提醒模块 - 独立fieldset区域 -->
+  <fieldset class="box">
+    <legend><%= l(:label_task_reminder_settings) %></legend>
+    <div style="margin-bottom: 15px;">
+      <p class="info"><%= l(:text_task_reminder_info) %></p>
+    </div>
+
+    <div class="box tabular" style="border: none; padding: 0; margin: 0;">
+      <p>
+        <%= hidden_field_tag 'task_reminder_enabled', '0' %>
+        <%= check_box_tag 'task_reminder_enabled', '1', @task_reminder && @task_reminder.enabled == true, :id => 'task_reminder_enabled' %>
+        <%= label_tag 'task_reminder_enabled', l(:label_reminder_enabled) %>
+        <em class="info"><%= l(:text_reminder_enabled_info) %></em>
+      </p>
+
+      <p>
+        <%= label_tag 'task_reminder_reminder_time', l(:label_reminder_time) %>
+        <%= time_field_tag 'task_reminder_reminder_time', (@task_reminder && @task_reminder.reminder_time) || '09:00', :size => 5, :step => 15 %>
+        <em class="info"><%= l(:text_reminder_time_info) %></em>
+      </p>
+    </div>
+  </fieldset>
 
   <fieldset class="box">
     <legend><%= l(:label_status_templates) %></legend>
