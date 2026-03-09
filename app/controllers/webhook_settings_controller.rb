@@ -148,7 +148,21 @@ class WebhookSettingsController < ApplicationController
     reminder_time = params[:task_reminder_reminder_time]
 
     Rails.logger.info "[Webhook] Updating task reminder: project_id=#{@project.id}, enabled=#{enabled}, reminder_time=#{reminder_time}"
+    Rails.logger.info "[Webhook] reminder_time class: #{reminder_time.class}"
     Rails.logger.info "[Webhook] Before update: #{@task_reminder.inspect}"
+
+    # 如果reminder_time是Time对象，转换为HH:mm格式
+    if reminder_time.is_a?(Time) || reminder_time.is_a?(DateTime) || reminder_time.is_a?(Date)
+      reminder_time = reminder_time.strftime('%H:%M')
+      Rails.logger.info "[Webhook] Converted Time object to string: #{reminder_time}"
+    # 如果reminder_time是字符串，确保格式正确
+    elsif reminder_time.is_a?(String)
+      # 移除可能的秒数部分
+      if reminder_time =~ /\A(\d{2}):(\d{2}):(\d{2})\z/
+        reminder_time = "#{$1}:#{$2}"
+        Rails.logger.info "[Webhook] Removed seconds from time string: #{reminder_time}"
+      end
+    end
 
     # 如果reminder_time为空或无效，使用默认值
     if reminder_time.blank? || !reminder_time.match?(/\A([01]\d|2[0-3]):([0-5]\d)\z/)
