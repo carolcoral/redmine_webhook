@@ -150,13 +150,14 @@ class WebhookSettingsController < ApplicationController
     Rails.logger.info "[Webhook] Updating task reminder: project_id=#{@project.id}, enabled=#{enabled}, reminder_time=#{reminder_time}"
     Rails.logger.info "[Webhook] reminder_time class: #{reminder_time.class}"
     Rails.logger.info "[Webhook] System timezone: #{Time.now.zone}"
+    Rails.logger.info "[Webhook] Rails timezone: #{Time.zone.name rescue 'Not configured'}"
     Rails.logger.info "[Webhook] Before update: #{@task_reminder.inspect}"
 
     # 获取服务器当前时区
     system_timezone = Time.zone.name rescue 'UTC'
     Rails.logger.info "[Webhook] System timezone (Rails.config): #{system_timezone}"
 
-    # 如果reminder_time是字符串，转换为Time对象（使用服务器时区）
+    # 如果reminder_time是字符串，转换为Time对象
     if reminder_time.is_a?(String)
       # 移除可能的秒数部分
       if reminder_time =~ /\A(\d{2}):(\d{2}):(\d{2})\z/
@@ -164,29 +165,33 @@ class WebhookSettingsController < ApplicationController
         Rails.logger.info "[Webhook] Removed seconds from time string: #{reminder_time}"
       end
 
-      # 将HH:mm字符串转换为Time对象（使用服务器时区）
+      # 将HH:mm字符串转换为Time对象
       begin
-        # 使用Time.parse而不是Time.strptime，这样会使用系统默认时区
-        reminder_time = Time.parse(reminder_time)
-        Rails.logger.info "[Webhook] Converted string to Time (System Timezone): #{reminder_time}, zone: #{reminder_time.zone}"
+        # 使用Time.zone.parse来解析时间，这样会使用Rails配置的时区
+        reminder_time = Time.zone.parse(reminder_time)
+        Rails.logger.info "[Webhook] Converted string to Time (Rails Timezone): #{reminder_time}, zone: #{reminder_time.zone}"
+        Rails.logger.info "[Webhook] Time as string (HH:mm): #{reminder_time.strftime('%H:%M')}"
         Rails.logger.info "[Webhook] Time in UTC: #{reminder_time.utc}"
       rescue => e
         Rails.logger.error "[Webhook] Failed to parse time: #{e.message}"
-        reminder_time = Time.parse('09:00')
+        Rails.logger.error "[Webhook] Error backtrace: #{e.backtrace.first(5).join("\n")}"
+        reminder_time = Time.zone.parse('09:00')
       end
     end
 
     # 如果reminder_time为空或无效，使用默认值
     if reminder_time.blank?
-      reminder_time = Time.parse('09:00')
+      reminder_time = Time.zone.parse('09:00')
       Rails.logger.warn "[Webhook] Invalid or empty reminder_time, using default: #{reminder_time}"
     end
 
     Rails.logger.info "[Webhook] Final reminder_time value: #{reminder_time}, class: #{reminder_time.class}, zone: #{reminder_time.zone}"
+    Rails.logger.info "[Webhook] Final reminder_time (HH:mm): #{reminder_time.strftime('%H:%M')}"
 
     if @task_reminder.update(enabled: enabled, reminder_time: reminder_time)
       Rails.logger.info "[Webhook] Task reminder updated successfully: enabled=#{@task_reminder.enabled}, time=#{@task_reminder.reminder_time}, zone: #{@task_reminder.reminder_time.zone}"
       Rails.logger.info "[Webhook] After update: #{@task_reminder.inspect}"
+      Rails.logger.info "[Webhook] Reminder time in database (should be): #{@task_reminder.reminder_time.strftime('%H:%M')}"
     else
       Rails.logger.error "[Webhook] Failed to update task reminder: #{@task_reminder.errors.full_messages.join(', ')}"
       Rails.logger.error "[Webhook] Task reminder errors: #{@task_reminder.errors.inspect}"

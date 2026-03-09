@@ -54,7 +54,7 @@ class TaskReminder < ActiveRecord::Base
 
   # 将时间字符串解析为Time对象（使用服务器当前时区）
   def self.parse_time_string(time_str)
-    # 使用Time.parse而不是Time.strptime，这样会使用系统默认时区
-    Time.parse(time_str)
+    # 使用Time.zone.parse来解析时间，这样会使用Rails配置的时区
+    Time.zone.parse(time_str)
   end
 end
