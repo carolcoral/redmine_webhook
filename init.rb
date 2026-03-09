@@ -26,11 +26,6 @@ Redmine::Plugin.register :redmine_webhook do
        :caption => :label_webhook,
        :after => :settings,
        :param => :project_id
-
-  menu :project_menu, :task_reminder_settings, { :controller => 'task_reminder_settings', :action => 'index' },
-       :caption => :label_task_reminder_settings,
-       :after => :webhook,
-       :param => :project_id
 end
 
 # 确保钩子被 Redmine 识别

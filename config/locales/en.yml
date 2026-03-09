@@ -17,7 +17,8 @@ en:
   label_reminder_time: "Reminder Time"
   text_reminder_enabled_info: "Enable daily task reminder for team members without assigned tasks"
   text_reminder_time_info: "Time to send reminder (format: HH:mm, default: 09:00)"
-  
+  text_task_reminder_info: "Daily reminder for team members without assigned tasks"
+
   text_webhook_url_info: "DingTalk robot webhook URL"
   text_webhook_secret_token_info: "Optional secret token for DingTalk robot signature (leave empty if not using signature)"
   text_status_templates_info: "Configure notification templates for each issue status. Available placeholders (click the help icon for details):"

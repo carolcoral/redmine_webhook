@@ -7,9 +7,10 @@ class WebhookSettingsController < ApplicationController
 
   def index
     @webhook_config = WebhookConfig.for_project(@project)
+    @task_reminder = TaskReminder.for_project(@project)
     @issue_statuses = IssueStatus.sorted.to_a
     @sub_projects = find_all_descendants(@project.id)
-    
+
     # 为每个子项目标记是否已有webhook配置
     @sub_projects.each do |project|
       project.has_webhook_config = WebhookConfig.where(project_id: project.id).exists?
@@ -18,23 +19,27 @@ class WebhookSettingsController < ApplicationController
 
   def update
     @webhook_config = WebhookConfig.for_project(@project)
-    
+    @task_reminder = TaskReminder.for_project(@project)
+
     # 确保 enabled_statuses 是数组
     if params[:webhook_config] && params[:webhook_config][:enabled_statuses].present?
       params[:webhook_config][:enabled_statuses] = params[:webhook_config][:enabled_statuses].reject(&:blank?).map(&:to_s)
     end
-    
+
     success = false
     sync_stats = { created: 0, updated: 0 }
-    
+
     ActiveRecord::Base.transaction do
       # 更新当前项目的配置
       if @webhook_config.update(webhook_params)
+        # 同时更新任务提醒配置
+        update_task_reminder
+
         # 处理子项目同步
         if params[:sub_project_ids].present? && params[:sub_project_ids].any?(&:present?)
           sync_stats = sync_to_sub_projects(params[:sub_project_ids])
         end
-        
+
         success = true
       else
         raise ActiveRecord::Rollback
@@ -54,13 +59,15 @@ class WebhookSettingsController < ApplicationController
     else
       @issue_statuses = IssueStatus.sorted.to_a
       @sub_projects = find_all_descendants(@project.id)
+      @task_reminder ||= TaskReminder.for_project(@project)
       render :index
     end
   rescue => e
     Rails.logger.error "[Webhook] Failed to save webhook config: #{e.message}"
     @issue_statuses = IssueStatus.sorted.to_a
-      @sub_projects = find_all_descendants(@project.id)
-      render :index
+    @sub_projects = find_all_descendants(@project.id)
+    @task_reminder ||= TaskReminder.for_project(@project)
+    render :index
   end
 
   private
@@ -123,7 +130,20 @@ class WebhookSettingsController < ApplicationController
     
     permitted
   end
-  
+
+  # 更新任务提醒配置
+  def update_task_reminder
+    enabled = params[:task_reminder_enabled] == '1'
+    reminder_time = params[:task_reminder_reminder_time]
+
+    if @task_reminder.update(enabled: enabled, reminder_time: reminder_time)
+      Rails.logger.info "[Webhook] Task reminder updated: enabled=#{enabled}, time=#{reminder_time}"
+    else
+      Rails.logger.error "[Webhook] Failed to update task reminder: #{@task_reminder.errors.full_messages.join(', ')}"
+      # 不抛出异常，避免影响主配置的保存
+    end
+  end
+
   # 将当前配置同步到选中的子项目
   # 如果子项目已存在配置，则更新；否则创建新配置
   # 返回同步统计信息: { created: X, updated: Y }

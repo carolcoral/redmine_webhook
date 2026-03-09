@@ -17,6 +17,7 @@ zh:
   label_reminder_time: "提醒时间"
   text_reminder_enabled_info: "启用每日任务提醒，向未分配任务的团队成员发送提醒消息"
   text_reminder_time_info: "发送提醒的时间（格式：HH:mm，默认：09:00）"
+  text_task_reminder_info: "每日定时向未分配任务的团队成员发送提醒"
 
   text_webhook_url_info: "钉钉机器人Webhook地址"
   text_webhook_secret_token_info: "钉钉机器人签名密钥（如果不使用签名可留空）"
