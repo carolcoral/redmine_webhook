@@ -151,24 +151,31 @@ class WebhookSettingsController < ApplicationController
     Rails.logger.info "[Webhook] reminder_time class: #{reminder_time.class}"
     Rails.logger.info "[Webhook] Before update: #{@task_reminder.inspect}"
 
-    # 如果reminder_time是Time对象，转换为HH:mm格式
-    if reminder_time.is_a?(Time) || reminder_time.is_a?(DateTime) || reminder_time.is_a?(Date)
-      reminder_time = reminder_time.strftime('%H:%M')
-      Rails.logger.info "[Webhook] Converted Time object to string: #{reminder_time}"
-    # 如果reminder_time是字符串，确保格式正确
-    elsif reminder_time.is_a?(String)
+    # 如果reminder_time是字符串，转换为Time对象
+    if reminder_time.is_a?(String)
       # 移除可能的秒数部分
       if reminder_time =~ /\A(\d{2}):(\d{2}):(\d{2})\z/
         reminder_time = "#{$1}:#{$2}"
         Rails.logger.info "[Webhook] Removed seconds from time string: #{reminder_time}"
       end
+
+      # 将HH:mm字符串转换为Time对象
+      begin
+        reminder_time = Time.parse(reminder_time)
+        Rails.logger.info "[Webhook] Converted string to Time: #{reminder_time}"
+      rescue => e
+        Rails.logger.error "[Webhook] Failed to parse time: #{e.message}"
+        reminder_time = Time.parse('09:00')
+      end
     end
 
     # 如果reminder_time为空或无效，使用默认值
-    if reminder_time.blank? || !reminder_time.match?(/\A([01]\d|2[0-3]):([0-5]\d)\z/)
-      reminder_time = '09:00'
+    if reminder_time.blank?
+      reminder_time = Time.parse('09:00')
       Rails.logger.warn "[Webhook] Invalid or empty reminder_time, using default: #{reminder_time}"
     end
+
+    Rails.logger.info "[Webhook] Final reminder_time value: #{reminder_time}, class: #{reminder_time.class}"
 
     if @task_reminder.update(enabled: enabled, reminder_time: reminder_time)
       Rails.logger.info "[Webhook] Task reminder updated successfully: enabled=#{@task_reminder.enabled}, time=#{@task_reminder.reminder_time}"

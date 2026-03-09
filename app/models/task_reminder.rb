@@ -2,7 +2,9 @@ class TaskReminder < ActiveRecord::Base
   belongs_to :project
 
   validates :project, presence: true
-  validates :reminder_time, format: { with: /\A([01]\d|2[0-3]):([0-5]\d)\z/, message: "必须为HH:mm格式" }
+
+  # 自定义验证方法，处理Time对象
+  validate :reminder_time_format
 
   # 获取项目的任务提醒配置
   def self.for_project(project)
@@ -10,14 +12,41 @@ class TaskReminder < ActiveRecord::Base
 
     # 如果是新记录，设置默认值
     if reminder.new_record?
-      reminder.reminder_time = '09:00'
+      reminder.reminder_time = Time.parse('09:00')
       reminder.enabled = false
     # 如果是已存在的记录但字段为nil或空，也设置默认值
     else
-      reminder.reminder_time = '09:00' if reminder.reminder_time.nil? || reminder.reminder_time.blank?
+      reminder.reminder_time = Time.parse('09:00') if reminder.reminder_time.nil? || reminder.reminder_time.blank?
       reminder.enabled = false if reminder.enabled.nil?
     end
 
     reminder
+  end
+
+  # 获取格式化的提醒时间（HH:mm格式）
+  def formatted_reminder_time
+    reminder_time.strftime('%H:%M') if reminder_time
+  end
+
+  private
+
+  # 验证时间格式
+  def reminder_time_format
+    return if reminder_time.blank?
+
+    # 如果是Time对象，检查其格式
+    if reminder_time.is_a?(Time) || reminder_time.is_a?(DateTime)
+      # Time对象总是有效的，不需要额外验证
+      return
+    end
+
+    # 如果是字符串，检查格式
+    if reminder_time.is_a?(String)
+      unless reminder_time.match?(/\A([01]\d|2[0-3]):([0-5]\d)\z/)
+        errors.add(:reminder_time, "必须为HH:mm格式")
+      end
+    else
+      errors.add(:reminder_time, "必须为HH:mm格式")
+    end
   end
 end

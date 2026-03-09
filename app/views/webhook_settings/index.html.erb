@@ -39,7 +39,7 @@
 
       <p>
         <%= label_tag 'task_reminder_reminder_time', l(:label_reminder_time) %>
-        <%= time_field_tag 'task_reminder_reminder_time', (@task_reminder && @task_reminder.reminder_time) || '09:00', :size => 5, :step => 60, :min => '00:00', :max => '23:59' %>
+        <%= time_field_tag 'task_reminder_reminder_time', (@task_reminder && @task_reminder.formatted_reminder_time) || '09:00', :size => 5, :step => 60, :min => '00:00', :max => '23:59' %>
         <em class="info"><%= l(:text_reminder_time_info) %></em>
       </p>
     </div>
