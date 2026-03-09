@@ -26,8 +26,8 @@ class TaskReminder < ActiveRecord::Base
   # 获取格式化的提醒时间（HH:mm格式）
   def formatted_reminder_time
     return '09:00' unless reminder_time
-    # 使用UTC时区来获取时间，避免时区转换
-    reminder_time.utc.strftime('%H:%M')
+    # 使用服务器当前时区来格式化时间，避免时区转换
+    reminder_time.strftime('%H:%M')
   end
 
   private
@@ -52,9 +52,9 @@ class TaskReminder < ActiveRecord::Base
     end
   end
 
-  # 将时间字符串解析为Time对象（使用UTC时区）
+  # 将时间字符串解析为Time对象（使用服务器当前时区）
   def self.parse_time_string(time_str)
-    # 使用UTC时区解析时间字符串
-    Time.strptime(time_str, '%H:%M').utc
+    # 使用Time.parse而不是Time.strptime，这样会使用系统默认时区
+    Time.parse(time_str)
   end
 end

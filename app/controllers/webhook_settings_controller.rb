@@ -152,7 +152,11 @@ class WebhookSettingsController < ApplicationController
     Rails.logger.info "[Webhook] System timezone: #{Time.now.zone}"
     Rails.logger.info "[Webhook] Before update: #{@task_reminder.inspect}"
 
-    # 如果reminder_time是字符串，转换为Time对象（使用UTC时区）
+    # 获取服务器当前时区
+    system_timezone = Time.zone.name rescue 'UTC'
+    Rails.logger.info "[Webhook] System timezone (Rails.config): #{system_timezone}"
+
+    # 如果reminder_time是字符串，转换为Time对象（使用服务器时区）
     if reminder_time.is_a?(String)
       # 移除可能的秒数部分
       if reminder_time =~ /\A(\d{2}):(\d{2}):(\d{2})\z/
@@ -160,19 +164,21 @@ class WebhookSettingsController < ApplicationController
         Rails.logger.info "[Webhook] Removed seconds from time string: #{reminder_time}"
       end
 
-      # 将HH:mm字符串转换为Time对象（使用UTC时区）
+      # 将HH:mm字符串转换为Time对象（使用服务器时区）
       begin
-        reminder_time = Time.strptime(reminder_time, '%H:%M').utc
-        Rails.logger.info "[Webhook] Converted string to Time (UTC): #{reminder_time}, zone: #{reminder_time.zone}"
+        # 使用Time.parse而不是Time.strptime，这样会使用系统默认时区
+        reminder_time = Time.parse(reminder_time)
+        Rails.logger.info "[Webhook] Converted string to Time (System Timezone): #{reminder_time}, zone: #{reminder_time.zone}"
+        Rails.logger.info "[Webhook] Time in UTC: #{reminder_time.utc}"
       rescue => e
         Rails.logger.error "[Webhook] Failed to parse time: #{e.message}"
-        reminder_time = Time.strptime('09:00', '%H:%M').utc
+        reminder_time = Time.parse('09:00')
       end
     end
 
     # 如果reminder_time为空或无效，使用默认值
     if reminder_time.blank?
-      reminder_time = Time.strptime('09:00', '%H:%M').utc
+      reminder_time = Time.parse('09:00')
       Rails.logger.warn "[Webhook] Invalid or empty reminder_time, using default: #{reminder_time}"
     end
 
