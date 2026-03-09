@@ -1,30 +1,73 @@
 class TaskReminderService
-  # 检查并发送任务提醒
+  # 分布式锁的缓存键前缀和过期时间
+  LOCK_KEY_PREFIX = 'task_reminder_lock'
+  LOCK_EXPIRY_SECONDS = 300  # 锁过期时间：5分钟
+
+  # 检查并发送任务提醒（在指定时间点调用）
   def self.check_and_send_reminders
     check_time = Time.now
+    current_time_str = check_time.strftime('%H:%M')
+    current_date_str = check_time.strftime('%Y-%m-%d')
+
     Rails.logger.info "[TaskReminder] ========== Task Reminder Check Started at #{check_time} =========="
     Rails.logger.info "[TaskReminder] Check time in UTC: #{check_time.utc}"
+    Rails.logger.info "[TaskReminder] Current time (HH:mm): #{current_time_str}"
+    Rails.logger.info "[TaskReminder] Current date (YYYY-MM-DD): #{current_date_str}"
 
-    # 获取所有启用任务提醒的项目
+    # 获取所有启用任务提醒且时间匹配的项目
     enabled_reminders = TaskReminder.where(enabled: true)
     Rails.logger.info "[TaskReminder] Found #{enabled_reminders.count} projects with reminders enabled"
 
-    if enabled_reminders.empty?
-      Rails.logger.info "[TaskReminder] No projects with reminders enabled, skipping check"
+    # 筛选出当前时间匹配的项目
+    matching_reminders = enabled_reminders.select do |reminder|
+      reminder.formatted_reminder_time == current_time_str
+    end
+
+    Rails.logger.info "[TaskReminder] Found #{matching_reminders.count} projects with reminder time matching current time (#{current_time_str})"
+
+    if matching_reminders.empty?
+      Rails.logger.info "[TaskReminder] No projects need reminder at this time, skipping check"
       Rails.logger.info "[TaskReminder] ========== Task Reminder Check Completed =========="
       return
     end
 
-    # 输出每个启用的项目信息
-    enabled_reminders.each do |reminder|
+    # 输出每个匹配的项目信息
+    matching_reminders.each do |reminder|
       Rails.logger.info "[TaskReminder] - Project: #{reminder.project&.name} (ID: #{reminder.project_id}), Reminder Time: #{reminder.formatted_reminder_time}"
     end
 
-    enabled_reminders.each do |reminder|
-      check_project_reminder(reminder)
+    # 对每个项目分别获取锁并处理
+    matching_reminders.each do |reminder|
+      check_project_with_lock(reminder, current_date_str, current_time_str)
     end
 
     Rails.logger.info "[TaskReminder] ========== Task Reminder Check Completed =========="
+  end
+
+  # 检查单个项目的任务提醒（带分布式锁）
+  def self.check_project_with_lock(reminder, date_str, time_str)
+    project = reminder.project
+    return unless project
+
+    # 为每个项目创建独立的锁键
+    lock_key = "#{LOCK_KEY_PREFIX}_project_#{project.id}_#{date_str}_#{time_str}"
+    Rails.logger.info "[TaskReminder] Attempting to acquire distributed lock for project #{project.name}: #{lock_key}"
+
+    # 尝试获取分布式锁
+    unless acquire_lock(lock_key)
+      Rails.logger.info "[TaskReminder] Another instance is already processing reminder for project #{project.name}, skipping"
+      return
+    end
+
+    Rails.logger.info "[TaskReminder] Distributed lock acquired for project #{project.name}"
+
+    begin
+      # 调用原有的项目检查方法
+      check_project_reminder(reminder)
+    ensure
+      # 释放锁
+      release_lock(lock_key)
+    end
   end
 
   # 检查单个项目的任务提醒
@@ -55,10 +98,51 @@ class TaskReminderService
       return
     end
 
-    Rails.logger.info "[TaskReminder] Starting to check each member for tasks..."
+    # 收集所有需要提醒的用户（没有非"已关闭"状态的任务）
+    users_to_remind = []
     members.each do |member|
-      check_user_reminder(project, member, reminder)
+      next unless member.user
+
+      user = member.user
+      Rails.logger.info "[TaskReminder] Checking user: #{user.name} (ID: #{user.id})"
+
+      # 检查用户是否有未关闭的任务
+      issues = get_user_assigned_issues(project, user)
+
+      if issues.empty?
+        # 没有任务，需要提醒
+        Rails.logger.info "[TaskReminder] ✅ User #{user.name} has NO active tasks - WILL REMIND"
+        users_to_remind << user
+      else
+        Rails.logger.info "[TaskReminder] ⏭️ User #{user.name} has #{issues.count} active task(s), skipping reminder"
+        # 输出用户的任务列表
+        issues.includes(:status, :priority, :tracker).each do |issue|
+          Rails.logger.info "[TaskReminder]    - Task ##{issue.id}: #{issue.subject}, Status: #{issue.status&.name}, Priority: #{issue.priority&.name}, Tracker: #{issue.tracker&.name}"
+        end
+      end
     end
+
+    Rails.logger.info "[TaskReminder] Total users to remind: #{users_to_remind.count}"
+
+    if users_to_remind.empty?
+      Rails.logger.info "[TaskReminder] No users need reminder in project #{project.name}"
+      Rails.logger.info "[TaskReminder] ========== Project #{project.name} check completed =========="
+      return
+    end
+
+    # 获取所有需要提醒的用户的手机号
+    users_with_phones = users_to_remind.map do |user|
+      phone = get_user_phone(user.id)
+      {
+        user: user,
+        phone: phone
+      }
+    end
+
+    Rails.logger.info "[TaskReminder] Users with phone info: #{users_with_phones.map { |u| "#{u[:user].name}(#{u[:phone] || 'No Phone'})" }.join(', ')}"
+
+    # 批量发送提醒
+    send_batch_reminder(project, users_with_phones, reminder)
 
     Rails.logger.info "[TaskReminder] ========== Project #{project.name} check completed =========="
   end
@@ -109,72 +193,77 @@ class TaskReminderService
     project.members  # 出错时返回所有成员
   end
 
-  # 检查单个用户的任务提醒
-  def self.check_user_reminder(project, member, reminder)
-    return unless member.user
+  # 批量发送提醒
+  def self.send_batch_reminder(project, users_with_phones, reminder)
+    Rails.logger.info "[TaskReminder] Sending batch reminder to #{users_with_phones.count} users"
 
-    user = member.user
-    Rails.logger.info "[TaskReminder] Checking user: #{user.name} (ID: #{user.id})"
-
-    # 检查用户是否有未完成的指派任务
-    issues = get_user_assigned_issues(project, user)
-
-    if issues.empty?
-      # 没有任务，发送提醒
-      Rails.logger.info "[TaskReminder] ✅ User #{user.name} has NO assigned tasks - SENDING REMINDER"
-      send_reminder_to_user(project, user, reminder)
-      Rails.logger.info "[TaskReminder] ✅ Reminder sent to user: #{user.name}"
-    else
-      Rails.logger.info "[TaskReminder] ⏭️ User #{user.name} has #{issues.count} assigned task(s), skipping reminder"
-      # 输出用户的任务列表
-      issues.includes(:status, :priority, :tracker).each do |issue|
-        Rails.logger.info "[TaskReminder]    - Task ##{issue.id}: #{issue.subject}, Status: #{issue.status&.name}, Priority: #{issue.priority&.name}, Tracker: #{issue.tracker&.name}"
-      end
+    # 获取项目的webhook配置
+    webhook_config = WebhookConfig.for_project(project)
+    unless webhook_config&.enabled?
+      Rails.logger.warn "[TaskReminder] Webhook not enabled for project #{project.name}, cannot send reminder"
+      return
     end
+
+    Rails.logger.info "[TaskReminder] Webhook enabled for project #{project.name}"
+
+    # 构建批量提醒消息
+    message = build_batch_reminder_message(project, users_with_phones)
+    Rails.logger.info "[TaskReminder] Batch reminder message built: #{message[:text][:content][0..100]}..."
+
+    # 提取所有手机号用于@提醒
+    phones = users_with_phones.map { |u| u[:phone] }.compact
+
+    # 发送到钉钉
+    send_to_dingtalk(webhook_config.webhook_url, message, webhook_config.secret_token, phones)
+
+    Rails.logger.info "[TaskReminder] ✅ Batch reminder sent to #{users_with_phones.count} users"
   end
 
-  # 获取用户的指派任务（非DONE状态）
+  # 获取用户的指派任务（非"已关闭"状态）
   def self.get_user_assigned_issues(project, user)
-    # 获取DONE状态的ID
-    done_status = IssueStatus.find_by(name: 'DONE')
-    done_status_id = done_status&.id || 0
+    # 获取"已关闭"状态的ID
+    closed_status = IssueStatus.find_by(name: '已关闭')
+    closed_status_id = closed_status&.id || 0
 
-    Rails.logger.debug "[TaskReminder] DONE status ID: #{done_status_id}"
+    Rails.logger.debug "[TaskReminder] Closed status ID: #{closed_status_id}"
 
-    # 查询用户的指派任务（非DONE状态）
+    # 查询用户的指派任务（非"已关闭"状态）
     issues = project.issues.where(
       assigned_to_id: user.id
     ).where.not(
-      status_id: done_status_id
+      status_id: closed_status_id
     )
 
     Rails.logger.debug "[TaskReminder] Found #{issues.count} assigned issues for user #{user.name}"
     issues
   end
 
-  # 发送提醒给用户
-  def self.send_reminder_to_user(project, user, reminder)
-    Rails.logger.info "[TaskReminder] Sending reminder to user: #{user.name}"
+  # 构建批量提醒消息
+  def self.build_batch_reminder_message(project, users_with_phones)
+    # 固定的提醒语句
+    message_text = "⚠️ 任务提醒\n\n"
+    message_text += "以下成员当前没有指派给他们的待办任务，请及时分配任务：\n\n"
 
-    # 获取项目的webhook配置
-    webhook_config = WebhookConfig.for_project(project)
-    unless webhook_config&.enabled?
-      Rails.logger.warn "[TaskReminder] Webhook not enabled for project #{project.name}, cannot send reminder to #{user.name}"
-      return
+    # 列出所有需要提醒的用户
+    users_with_phones.each do |user_info|
+      user = user_info[:user]
+      phone = user_info[:phone]
+
+      if phone.present?
+        message_text += "@#{phone} (#{user.name})\n"
+      else
+        message_text += "@#{user.name}\n"
+      end
     end
 
-    Rails.logger.info "[TaskReminder] Webhook enabled for project #{project.name}"
+    message_text += "\n项目：#{project.name}"
 
-    # 获取用户手机号
-    phone = get_user_phone(user.id)
-    Rails.logger.info "[TaskReminder] User #{user.name} phone: #{phone || 'Not available'}"
-
-    # 构建提醒消息
-    message = build_reminder_message(project, user, phone)
-    Rails.logger.info "[TaskReminder] Reminder message built: #{message[:text][:content][0..100]}..."
-
-    # 发送到钉钉
-    send_to_dingtalk(webhook_config.webhook_url, message, webhook_config.secret_token, phone)
+    {
+      msgtype: 'text',
+      text: {
+        content: message_text
+      }
+    }
   end
 
   # 获取用户手机号
@@ -191,47 +280,26 @@ class TaskReminderService
     phone_value&.value&.to_s&.strip
   end
 
-  # 构建提醒消息
-  def self.build_reminder_message(project, user, phone)
-    message_text = "📋 任务提醒\n\n"
-    message_text += "#{user.name}，您好！\n\n"
-    message_text += "当前没有指派给您的待办任务。\n"
-    message_text += "项目：#{project.name}\n"
-
-    if phone.present?
-      message_text += " @#{phone}"
-    else
-      message_text += " @#{user.name}"
-    end
-
-    message_text += "\n\n请登录Redmine查看任务详情。"
-
-    {
-      msgtype: 'text',
-      text: {
-        content: message_text
-      }
-    }
-  end
-
   # 发送到钉钉
-  def self.send_to_dingtalk(webhook_url, message, secret_token = nil, phone = nil)
+  def self.send_to_dingtalk(webhook_url, message, secret_token = nil, phones = [])
     Rails.logger.info "[TaskReminder] Sending message to DingTalk..."
     Rails.logger.info "[TaskReminder] Webhook URL: #{webhook_url}"
     Rails.logger.info "[TaskReminder] Secret token: #{secret_token.present? ? 'Yes' : 'No'}"
-    Rails.logger.info "[TaskReminder] Phone for @mention: #{phone || 'None'}"
+    Rails.logger.info "[TaskReminder] Phones for @mention: #{phones.present? ? phones.join(', ') : 'None'}"
 
     uri = URI.parse(webhook_url)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true if uri.scheme == 'https'
 
-    # 构建at参数
+    # 构建at参数（支持批量@）
     at_info = {
       isAtAll: false,
-      atMobiles: phone.present? ? [phone] : [],
+      atMobiles: phones || [],
       atDingtalkIds: [],
       atUserIds: []
     }
+
+    Rails.logger.info "[TaskReminder] @Mention info: #{at_info}"
 
     # 添加签名
     if secret_token.present?
@@ -266,5 +334,22 @@ class TaskReminderService
     string_to_sign = "#{timestamp}\n#{secret}"
     hash = OpenSSL::HMAC.digest('SHA256', secret, string_to_sign)
     Base64.encode64(hash).strip
+  end
+
+  # 获取分布式锁
+  def self.acquire_lock(lock_key)
+    # 使用Rails.cache的原子操作实现分布式锁
+    # 如果键不存在，设置锁并返回true
+    # 如果键已存在，返回false
+    Rails.cache.write(lock_key, true, unless_exist: true, expires_in: LOCK_EXPIRY_SECONDS.seconds)
+  end
+
+  # 释放分布式锁
+  def self.release_lock(lock_key)
+    Rails.cache.delete(lock_key)
+    Rails.logger.info "[TaskReminder] Distributed lock released: #{lock_key}"
+  rescue => e
+    Rails.logger.error "[TaskReminder] Error releasing lock: #{e.message}"
+    # 即使释放失败也不抛出异常，避免影响主流程
   end
 end

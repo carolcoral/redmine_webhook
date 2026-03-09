@@ -39,7 +39,14 @@
 
       <p>
         <%= label_tag 'task_reminder_reminder_time', l(:label_reminder_time) %>
-        <%= time_field_tag 'task_reminder_reminder_time', (@task_reminder && @task_reminder.formatted_reminder_time) || '09:00', :size => 5, :step => 60, :min => '00:00', :max => '23:59' %>
+        <%= time_field_tag 'task_reminder_reminder_time', (@task_reminder && @task_reminder.formatted_reminder_time) || '09:00',
+            :size => 5,
+            :step => 60,
+            :min => '00:00',
+            :max => '23:59',
+            :required => true,
+            :pattern => '([01]?[0-9]|2[0-3]):[0-5][0-9]',
+            :title => '请输入有效的时间格式（HH:mm），小时范围：00-23，分钟范围：00-59' %>
         <em class="info"><%= l(:text_reminder_time_info) %></em>
       </p>
     </div>
@@ -238,13 +245,61 @@
       checkboxes[i].checked = checked;
     }
   }
-  
+
   function toggleAllSubProjects(checked) {
     var checkboxes = document.querySelectorAll('input[name="sub_project_ids[]"]');
     for (var i = 0; i < checkboxes.length; i++) {
       checkboxes[i].checked = checked;
     }
   }
+
+  // 限制时间选择器的滚动范围
+  document.addEventListener('DOMContentLoaded', function() {
+    var timeInput = document.getElementById('task_reminder_reminder_time');
+    if (timeInput) {
+      timeInput.addEventListener('input', function() {
+        var value = this.value;
+        if (value) {
+          // 解析时间值
+          var parts = value.split(':');
+          if (parts.length >= 2) {
+            var hours = parseInt(parts[0], 10);
+            var minutes = parseInt(parts[1], 10);
+
+            // 限制小时范围：0-23
+            if (isNaN(hours) || hours < 0 || hours > 23) {
+              hours = Math.max(0, Math.min(23, hours || 0));
+            }
+
+            // 限制分钟范围：0-59
+            if (isNaN(minutes) || minutes < 0 || minutes > 59) {
+              minutes = Math.max(0, Math.min(59, minutes || 0));
+            }
+
+            // 格式化并更新值
+            this.value = (hours < 10 ? '0' : '') + hours + ':' + (minutes < 10 ? '0' : '') + minutes;
+          }
+        }
+      });
+
+      // 添加blur事件验证
+      timeInput.addEventListener('blur', function() {
+        var value = this.value;
+        if (value) {
+          // 验证时间格式
+          var pattern = /^([01]?[0-9]|2[0-3]):([0-5][0-9])$/;
+          if (!pattern.test(value)) {
+            // 如果格式不正确，设置为默认值
+            this.value = '09:00';
+            alert('请输入有效的时间格式（HH:mm），小时范围：00-23，分钟范围：00-59');
+          }
+        } else {
+          // 如果为空，设置为默认值
+          this.value = '09:00';
+        }
+      });
+    }
+  });
 </script>
 
 <style>

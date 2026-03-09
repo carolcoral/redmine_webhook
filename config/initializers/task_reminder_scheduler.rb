@@ -1,5 +1,5 @@
 # Task Reminder Scheduler Configuration
-# 配置每天早上9点执行任务提醒检查
+# 配置每分钟执行一次任务提醒检查，匹配用户设置的提醒时间
 
 require 'rufus-scheduler'
 
@@ -11,8 +11,8 @@ Rails.application.config.after_initialize do
     # 创建调度器
     scheduler = Rufus::Scheduler.singleton
 
-    # 每天早上9点执行任务提醒检查
-    scheduler.cron '0 9 * * *' do
+    # 每分钟执行一次任务提醒检查
+    scheduler.cron '* * * * *' do
       begin
         Rails.logger.info "[TaskReminder] Executing scheduled task reminder check"
         TaskReminderService.check_and_send_reminders
@@ -22,7 +22,8 @@ Rails.application.config.after_initialize do
       end
     end
 
-    Rails.logger.info "[TaskReminder] Task reminder scheduler configured for daily 9:00 AM check"
+    Rails.logger.info "[TaskReminder] Task reminder scheduler configured for every minute check"
+    Rails.logger.info "[TaskReminder] Each project will be checked at its configured reminder time"
   end
 end
 
