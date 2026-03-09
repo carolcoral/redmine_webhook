@@ -1,5 +1,48 @@
 # 更新日志 (Changelog)
 
+## [1.0.4] - 任务提醒功能
+
+### 🚀 新增功能
+
+#### 任务提醒模块
+- 每日自动提醒未分配任务的团队成员
+- 支持自定义提醒时间（默认09:00）
+- 智能过滤工作状态：仅提醒"在岗"用户，排除"休假"状态
+- 任务状态判断：仅统计非DONE状态的任务
+- 节假日智能识别：自动跳过法定节假日
+- 调休工作日支持：补班日正常发送提醒
+- 节假日数据缓存：30天缓存减少API请求
+- 项目级别独立配置：每个项目可独立启用和设置提醒时间
+
+### 🔧 技术实现
+
+- 使用Rufus-Scheduler实现定时任务
+- 集成holiday-calendar API获取节假日数据
+- Rails.cache实现节假日数据缓存
+- 独立的Service层封装业务逻辑
+- 支持递归查询多级子项目
+- 完善的错误处理和日志记录
+
+### 📋 前置要求
+
+需要创建以下自定义字段：
+- 工作状态（UserCustomField）：标识用户是否在岗
+- 手机号（UserCustomField）：用于钉钉@提醒
+
+### 📝 升级说明
+
+```bash
+cd /path/to/redmine
+git pull origin master
+bundle install
+bundle exec rake redmine:plugins:migrate RAILS_ENV=production
+bundle exec rake tmp:cache:clear RAILS_ENV=production
+# 重启Redmine服务
+touch tmp/restart.txt
+```
+
+---
+
 ## [1.0.3] - 功能增强与优化
 
 ### 🚀 新增功能
@@ -140,6 +183,7 @@ touch tmp/restart.txt
 **版本号规则**: 遵循[语义化版本控制](https://semver.org/lang/zh-CN/)
 
 **版本说明**:
+- **v1.0.4**: 任务提醒版本 - 新增每日任务提醒功能，智能节假日识别
 - **v1.0.3**: 功能增强版本 - 新增@提醒和子项目同步功能，UI/UX全面优化
 - **v1.0.2**: 基础完善版本 - 修复bug，优化性能，改进UI
 - **v1.0.1**: 初始版本 - 基础webhook功能，支持钉钉通知

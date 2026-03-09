@@ -11,7 +11,13 @@ zh:
   label_sync_sub_projects: "子项目同步"
   button_select_all: "全选"
   button_select_none: "全不选"
-  
+
+  label_task_reminder_settings: "任务提醒设置"
+  label_reminder_enabled: "启用任务提醒"
+  label_reminder_time: "提醒时间"
+  text_reminder_enabled_info: "启用每日任务提醒，向未分配任务的团队成员发送提醒消息"
+  text_reminder_time_info: "发送提醒的时间（格式：HH:mm，默认：09:00）"
+
   text_webhook_url_info: "钉钉机器人Webhook地址"
   text_webhook_secret_token_info: "钉钉机器人签名密钥（如果不使用签名可留空）"
   text_status_templates_info: "为每个任务状态配置通知模板。可使用以下占位符（点击右侧问号查看详细说明）："

@@ -1,0 +1,23 @@
+<h2><%= l(:label_task_reminder_settings) %></h2>
+
+<%= form_for @reminder, url: update_project_task_reminder_settings_path(@project), method: :put, html: { class: 'webhook-settings' } do |f| %>
+  <%= error_messages_for @reminder %>
+
+  <div class="box tabular">
+    <p>
+      <%= f.check_box :enabled %>
+      <%= f.label :enabled, l(:label_reminder_enabled) %>
+      <em class="info"><%= l(:text_reminder_enabled_info) %></em>
+    </p>
+
+    <p>
+      <%= f.label :reminder_time, l(:label_reminder_time) %>
+      <%= f.time_field :reminder_time, value: @reminder.reminder_time || '09:00', size: 5, step: 15 %>
+      <em class="info"><%= l(:text_reminder_time_info) %></em>
+    </p>
+  </div>
+
+  <p style="margin-top: 20px;">
+    <%= f.submit l(:button_save), class: 'button-positive' %>
+  </p>
+<% end %>

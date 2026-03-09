@@ -11,6 +11,12 @@ en:
   label_sync_sub_projects: "Sync to Sub-projects"
   button_select_all: "Select All"
   button_select_none: "Select None"
+
+  label_task_reminder_settings: "Task Reminder Settings"
+  label_reminder_enabled: "Enable Task Reminder"
+  label_reminder_time: "Reminder Time"
+  text_reminder_enabled_info: "Enable daily task reminder for team members without assigned tasks"
+  text_reminder_time_info: "Time to send reminder (format: HH:mm, default: 09:00)"
   
   text_webhook_url_info: "DingTalk robot webhook URL"
   text_webhook_secret_token_info: "Optional secret token for DingTalk robot signature (leave empty if not using signature)"

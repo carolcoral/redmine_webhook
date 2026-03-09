@@ -7,22 +7,29 @@ plugin_root = File.dirname(__FILE__)
 # 按正确的顺序加载以避免依赖问题
 require File.join(plugin_root, 'lib', 'webhook_notifier')
 require File.join(plugin_root, 'lib', 'webhook_issue_hook')
+require File.join(plugin_root, 'app/services/holiday_service')
+require File.join(plugin_root, 'app/services/task_reminder_service')
 
 Redmine::Plugin.register :redmine_webhook do
   name 'Redmine Webhook Plugin'
   author 'carolcoral'
   description 'Webhook notification plugin for Redmine with DingTalk support'
-  version '1.0.3'
+  version '1.0.4'
   url 'https://github.com/carolcoral/redmine_webhook'
   author_url 'https://github.com/carolcoral'
 
   project_module :webhook do
-    permission :manage_webhook, {:webhook_settings => [:index, :update]}
+    permission :manage_webhook, {:webhook_settings => [:index, :update], :task_reminder_settings => [:index, :update]}
   end
 
   menu :project_menu, :webhook, { :controller => 'webhook_settings', :action => 'index' },
        :caption => :label_webhook,
        :after => :settings,
+       :param => :project_id
+
+  menu :project_menu, :task_reminder_settings, { :controller => 'task_reminder_settings', :action => 'index' },
+       :caption => :label_task_reminder_settings,
+       :after => :webhook,
        :param => :project_id
 end
 
