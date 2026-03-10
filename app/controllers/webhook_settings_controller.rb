@@ -7,11 +7,17 @@ class WebhookSettingsController < ApplicationController
 
   def index
     @webhook_config = WebhookConfig.for_project(@project)
-    @task_reminder = TaskReminder.for_project(@project)
 
-    # 如果是新记录或模板为空，设置默认模板
-    if @task_reminder.new_record? || @task_reminder.reminder_template.blank?
-      @task_reminder.reminder_template = default_reminder_template
+    # 只在TaskReminder表存在时才加载
+    if TaskReminder.table_exists?
+      @task_reminder = TaskReminder.for_project(@project)
+
+      # 如果是新记录或模板为空，设置默认模板
+      if @task_reminder.present? && (@task_reminder.new_record? || @task_reminder.reminder_template.blank?)
+        @task_reminder.reminder_template = default_reminder_template
+      end
+    else
+      @task_reminder = nil
     end
 
     @issue_statuses = IssueStatus.sorted.to_a
@@ -22,17 +28,19 @@ class WebhookSettingsController < ApplicationController
       project.has_webhook_config = WebhookConfig.where(project_id: project.id).exists?
     end
 
-    # 获取当前年份并加载节假日数据
-    current_year = Time.now.year
-    unless HolidayCache.where(year: current_year).exists?
-      Rails.logger.info "[TaskReminder] Fetching holiday data for year #{current_year}"
-      HolidayCache.fetch_and_cache(current_year)
+    # 只在HolidayCache表存在时才获取节假日数据
+    if HolidayCache.table_exists?
+      # 获取当前年份并加载节假日数据
+      current_year = Time.now.year
+      unless HolidayCache.where(year: current_year).exists?
+        Rails.logger.info "[TaskReminder] Fetching holiday data for year #{current_year}"
+        HolidayCache.fetch_and_cache(current_year)
+      end
     end
   end
 
   def update
     @webhook_config = WebhookConfig.for_project(@project)
-    @task_reminder = TaskReminder.for_project(@project)
 
     # 确保 enabled_statuses 是数组
     if params[:webhook_config] && params[:webhook_config][:enabled_statuses].present?
@@ -48,8 +56,9 @@ class WebhookSettingsController < ApplicationController
         raise ActiveRecord::Rollback
       end
 
-      # 更新任务提醒配置
-      if params[:task_reminder].present?
+      # 只在TaskReminder表存在时才更新任务提醒配置
+      if TaskReminder.table_exists? && params[:task_reminder].present?
+        @task_reminder = TaskReminder.for_project(@project)
         unless @task_reminder.update(task_reminder_params)
           raise ActiveRecord::Rollback
         end
