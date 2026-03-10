@@ -11,7 +11,7 @@ en:
   label_sync_sub_projects: "Sync to Sub-projects"
   button_select_all: "Select All"
   button_select_none: "Select None"
-  
+
   text_webhook_url_info: "DingTalk robot webhook URL"
   text_webhook_secret_token_info: "Optional secret token for DingTalk robot signature (leave empty if not using signature)"
   text_status_templates_info: "Configure notification templates for each issue status. Available placeholders (click the help icon for details):"
@@ -19,9 +19,22 @@ en:
   text_sync_sub_projects_info: "Bulk sync the current project's webhook configuration to selected sub-projects"
   text_sub_projects_hint: "Only includes sub-projects of the current project (including multi-level)"
   text_no_sub_projects: "The current project has no sub-projects"
-  
+
+  # Task reminder related
+  label_task_reminder: "Task Reminder"
+  label_task_reminder_enabled: "Enable Task Reminder"
+  label_remind_time: "Reminder Time"
+  label_timezone: "Timezone"
+  label_reminder_template: "Reminder Message Template"
+  label_reminder_template_variables: "Available Placeholders"
+
+  text_task_reminder_info: "Daily reminder for team members without tasks (weekends and holidays excluded)"
+  text_remind_time_info: "Set the specific time for daily reminder (timezone synchronized)"
+  text_timezone_info: "Select the project timezone, affects reminder time calculation"
+  text_reminder_template_info: "Customize reminder message content, system will automatically fill placeholders"
+
   placeholder_notification_template: "Enter notification message template"
-  
+
   field_user: "User"
   field_task: "Task"
   field_status: "Status"
@@ -31,7 +44,7 @@ en:
   field_priority: "Priority"
   field_tracker: "Tracker"
   field_assigned_to: "Assigned To"
-  
+
   notice_webhook_sent: "Webhook notification sent successfully"
   notice_webhook_failed: "Failed to send webhook notification"
   notice_sub_projects_synced: "Successfully synced to %{count} sub-projects"

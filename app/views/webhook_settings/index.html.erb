@@ -22,6 +22,72 @@
     </p>
   </div>
 
+  <!-- 任务提醒设置 -->
+  <div class="box tabular task-reminder-section">
+    <h3 style="margin-top: 0; padding-bottom: 10px; border-bottom: 2px solid #2196F3;">
+      🔔 <%= l(:label_task_reminder) %>
+    </h3>
+
+    <p>
+      <%= check_box_tag 'task_reminder[enabled]', '1', @task_reminder.enabled?, id: 'task_reminder_enabled' %>
+      <%= label_tag 'task_reminder_enabled', l(:label_task_reminder_enabled) %>
+      <em class="info"><%= l(:text_task_reminder_info) %></em>
+    </p>
+
+    <div id="task_reminder_options" style="<%= @task_reminder.enabled? ? '' : 'display: none;' %>">
+      <p>
+        <%= label_tag 'task_reminder_remind_hour', l(:label_remind_time) %>
+        <div style="display: inline-block; margin: 0 10px;">
+          <%= select_tag 'task_reminder[remind_hour]',
+              options_for_select((0..23).map { |h| [format('%02d', h), h] },
+              @task_reminder.remind_hour),
+              class: 'time-select' %>
+          <span style="font-weight: bold;">时</span>
+        </div>
+        <div style="display: inline-block; margin: 0 10px;">
+          <%= select_tag 'task_reminder[remind_minute]',
+              options_for_select((0..59).map { |m| [format('%02d', m), m] },
+              @task_reminder.remind_minute),
+              class: 'time-select' %>
+          <span style="font-weight: bold;">分</span>
+        </div>
+        <em class="info"><%= l(:text_remind_time_info) %></em>
+      </p>
+
+      <p>
+        <%= label_tag 'task_reminder[timezone]', l(:label_timezone) %>
+        <%= select_tag 'task_reminder[timezone]',
+            options_for_select(
+              ActiveSupport::TimeZone.all.map { |tz| ["#{tz.name} (#{tz.formatted_offset})", tz.name] },
+              @task_reminder.timezone || Setting.time_zone || 'UTC'
+            ),
+            class: 'timezone-select' %>
+        <em class="info"><%= l(:text_timezone_info) %></em>
+      </p>
+
+      <p>
+        <%= label_tag 'task_reminder[reminder_template]', l(:label_reminder_template) %><br/>
+        <%= text_area_tag 'task_reminder[reminder_template]',
+            @task_reminder.reminder_template,
+            rows: 6,
+            cols: 80,
+            class: 'template-input',
+            style: 'width: 100%; box-sizing: border-box;' %>
+        <em class="info"><%= l(:text_reminder_template_info) %></em>
+      </p>
+
+      <div style="margin-top: 10px; padding: 10px; background-color: #e8f4f8; border-left: 4px solid #2196F3; border-radius: 3px;">
+        <p style="margin: 0; font-weight: bold;">💡 <%= l(:label_reminder_template_variables) %></p>
+        <ul style="margin: 5px 0 0 20px; color: #666; font-size: 0.9em;">
+          <li><code style="background: #fff; padding: 2px 6px; border-radius: 3px;">${project}</code> - 项目名称</li>
+          <li><code style="background: #fff; padding: 2px 6px; border-radius: 3px;">${user_list}</code> - 无任务用户列表（支持@手机号）</li>
+          <li><code style="background: #fff; padding: 2px 6px; border-radius: 3px;">${date}</code> - 当前日期</li>
+          <li><code style="background: #fff; padding: 2px 6px; border-radius: 3px;">${count}</code> - 无任务用户数量</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
   <fieldset class="box">
     <legend><%= l(:label_status_templates) %></legend>
     <div style="margin-bottom: 15px;">
@@ -215,13 +281,25 @@
       checkboxes[i].checked = checked;
     }
   }
-  
+
   function toggleAllSubProjects(checked) {
     var checkboxes = document.querySelectorAll('input[name="sub_project_ids[]"]');
     for (var i = 0; i < checkboxes.length; i++) {
       checkboxes[i].checked = checked;
     }
   }
+
+  // 任务提醒开关控制
+  document.addEventListener('DOMContentLoaded', function() {
+    var enabledCheckbox = document.getElementById('task_reminder_enabled');
+    var optionsDiv = document.getElementById('task_reminder_options');
+
+    if (enabledCheckbox && optionsDiv) {
+      enabledCheckbox.addEventListener('change', function() {
+        optionsDiv.style.display = this.checked ? 'block' : 'none';
+      });
+    }
+  });
 </script>
 
 <style>
@@ -233,6 +311,27 @@
   table.list input[type="text"] {
     width: 100%;
     box-sizing: border-box;
+  }
+
+  /* 任务提醒部分样式 */
+  .task-reminder-section {
+    margin-bottom: 20px;
+  }
+
+  .time-select {
+    padding: 5px 10px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    min-width: 70px;
+  }
+
+  .timezone-select {
+    padding: 5px 10px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    min-width: 300px;
   }
 </style>
 
