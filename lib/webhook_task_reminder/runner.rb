@@ -10,19 +10,29 @@ module WebhookTaskReminder
       cache: Rails.cache,
       holiday_calendar: HolidayCalendar.new,
       lock: nil,
-      force_database_lock: ENV['WEBHOOK_FORCE_DB_LOCK'] == 'true'
+      force_database_lock: ENV['WEBHOOK_FORCE_DB_LOCK'] == 'true',
+      default_use_cache_lock: ENV['WEBHOOK_USE_CACHE_LOCK'] == 'true'
     )
       @logger = logger
       @cache = cache
       @holiday_calendar = holiday_calendar
 
-      # 强制使用数据库锁（多容器部署推荐）
+      # 锁后端选择逻辑：
+      # 1. 如果明确指定强制使用数据库锁，则使用数据库锁
+      # 2. 如果明确指定使用缓存锁，则尝试使用缓存锁
+      # 3. 默认情况下，使用数据库锁（适用于多容器部署）
+
       if force_database_lock
         @logger.info "[WebhookTaskReminder] Force using database lock (WEBHOOK_FORCE_DB_LOCK=true)"
         @lock = DatabaseLock.new
+      elsif default_use_cache_lock
+        @logger.info "[WebhookTaskReminder] Using cache lock (WEBHOOK_USE_CACHE_LOCK=true)"
+        @lock = lock || CacheLock.new
       else
-        # 自动选择锁实现：优先使用缓存锁，如果不支持分布式锁则使用数据库锁
-        @lock = lock || select_lock_backend
+        # 默认使用数据库锁
+        @logger.info "[WebhookTaskReminder] Default using database lock (suitable for multi-container deployment)"
+        @logger.info "[WebhookTaskReminder] To use cache lock, set WEBHOOK_USE_CACHE_LOCK=true"
+        @lock = lock || DatabaseLock.new
       end
 
       @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name}"

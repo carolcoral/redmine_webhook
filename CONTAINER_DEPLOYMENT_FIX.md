@@ -335,32 +335,95 @@ volumes:
 
 ## 快速修复
 
-### 最简单的方法（推荐）
+### 默认行为（无需配置）
 
-1. 设置环境变量：
+**重要：从现在开始，默认使用数据库锁，无需任何配置！**
+
+系统会自动：
+1. 使用数据库锁（适用于多容器部署）
+2. 自动创建锁表（如果不存在）
+3. 避免重复发送消息
+
+如果不想使用数据库锁，需要明确设置环境变量：
 ```bash
-export WEBHOOK_FORCE_DB_LOCK=true
+export WEBHOOK_USE_CACHE_LOCK=true
 ```
 
-2. 创建锁表：
+### 验证默认行为
+
+1. **创建锁表（自动创建，也可手动创建）：**
 ```bash
 rake webhook:create_lock_table RAILS_ENV=production
 ```
 
-3. 重启容器：
+2. **重启容器：**
 ```bash
 docker-compose restart
 ```
 
-4. 验证：
+3. **验证日志：**
 ```bash
 docker-compose logs | grep "Lock backend:"
 ```
 
 期望输出：
 ```
-[WebhookTaskReminder] Force using database lock (WEBHOOK_FORCE_DB_LOCK=true)
+[WebhookTaskReminder] Default using database lock (suitable for multi-container deployment)
 [WebhookTaskReminder] Lock backend: WebhookTaskReminder::DatabaseLock
+```
+
+### 环境变量说明
+
+| 环境变量 | 值 | 说明 | 使用场景 |
+|---------|---|------|---------|
+| `WEBHOOK_USE_CACHE_LOCK` | `true` | 强制使用缓存锁 | 单容器部署，且有Redis/Memcached |
+| `WEBHOOK_FORCE_DB_LOCK` | `true` | 强制使用数据库锁 | 明确指定使用数据库锁 |
+| (不设置) | - | 默认使用数据库锁 | 多容器部署（推荐） |
+
+### 配置示例
+
+#### 场景1：多容器部署（默认，推荐）
+
+**无需任何配置，系统自动使用数据库锁。**
+
+```yaml
+# docker-compose.yml
+services:
+  redmine1:
+    image: redmine:latest
+    # 无需任何环境变量
+
+  redmine2:
+    image: redmine:latest
+    # 无需任何环境变量
+```
+
+#### 场景2：有Redis缓存，想使用缓存锁
+
+```yaml
+# docker-compose.yml
+services:
+  redis:
+    image: redis:7-alpine
+
+  redmine:
+    image: redmine:latest
+    environment:
+      - WEBHOOK_USE_CACHE_LOCK=true  # 明确指定使用缓存锁
+      - REDIS_URL=redis://redis:6379/2
+    depends_on:
+      - redis
+```
+
+#### 场景3：多容器部署，想确保使用数据库锁
+
+```yaml
+# docker-compose.yml
+services:
+  redmine:
+    image: redmine:latest
+    environment:
+      - WEBHOOK_FORCE_DB_LOCK=true  # 明确指定使用数据库锁
 ```
 
 这样设置后，所有容器共享同一个数据库，锁机制将正常工作，不会再重复发送消息。

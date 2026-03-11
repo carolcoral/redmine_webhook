@@ -118,9 +118,11 @@ puts
 # 7. 检查容器间的共享状态
 puts "=== 容器间共享状态检查 ==="
 puts "数据库连接:"
-puts "  适配器: #{ActiveRecord::Base.connection_db_config.configuration[:adapter]}"
-puts "  主机: #{ActiveRecord::Base.connection_db_config.configuration[:host] || 'localhost'}"
-puts "  数据库: #{ActiveRecord::Base.connection_db_config.configuration[:database]}"
+db_config = ActiveRecord::Base.connection_db_config
+config_hash = db_config.respond_to?(:configuration_hash) ? db_config.configuration_hash : {}
+puts "  适配器: #{config_hash[:adapter] || 'unknown'}"
+puts "  主机: #{config_hash[:host] || 'localhost'}"
+puts "  数据库: #{config_hash[:database] || 'unknown'}"
 puts
 
 # 8. 建议
