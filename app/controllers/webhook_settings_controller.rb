@@ -35,14 +35,18 @@ class WebhookSettingsController < ApplicationController
     
     ActiveRecord::Base.transaction do
       # 更新当前项目的配置
+      Rails.logger.info "[Webhook] Updating webhook config: #{webhook_params.inspect}"
       if @webhook_config.update(webhook_params)
+        Rails.logger.info "[Webhook] Webhook config updated successfully. Task reminder template: #{@webhook_config.task_reminder_template.inspect}"
+
         # 处理子项目同步
         if params[:sub_project_ids].present? && params[:sub_project_ids].any?(&:present?)
           sync_stats = sync_to_sub_projects(params[:sub_project_ids])
         end
-        
+
         success = true
       else
+        Rails.logger.error "[Webhook] Failed to update webhook config: #{@webhook_config.errors.full_messages.join(', ')}"
         raise ActiveRecord::Rollback
       end
     end
@@ -174,12 +178,20 @@ class WebhookSettingsController < ApplicationController
           work_status_on_duty_value: @webhook_config.work_status_on_duty_value,
           updated_at: Time.now
         }
+
+        Rails.logger.debug "[Webhook] Syncing to sub-project #{project_id}: task_reminder_template=#{config_attributes[:task_reminder_template].inspect}"
         
-        # 查找现有配置或初始化新配置（只查询存在的字段）
-        columns_to_select = WebhookConfig.column_names.select do |col|
-          !%w[task_reminder_enabled task_reminder_hour task_reminder_minute task_reminder_template work_status_field_name work_status_on_duty_value].include?(col)
+        # 查找现有配置或初始化新配置
+        # 检查哪些字段不存在，只排除不存在的字段
+        existing_columns = WebhookConfig.column_names
+        task_reminder_fields_to_exclude = %w[task_reminder_enabled task_reminder_hour task_reminder_minute task_reminder_template work_status_field_name work_status_on_duty_value]
+        columns_to_exclude = task_reminder_fields_to_exclude.reject { |field| existing_columns.include?(field) }
+
+        if columns_to_exclude.any?
+          sub_config = WebhookConfig.select(existing_columns - columns_to_exclude).find_or_initialize_by(project_id: project_id)
+        else
+          sub_config = WebhookConfig.find_or_initialize_by(project_id: project_id)
         end
-        sub_config = WebhookConfig.select(columns_to_select).find_or_initialize_by(project_id: project_id)
 
         was_new_record = sub_config.new_record?
         
@@ -220,10 +232,14 @@ class WebhookSettingsController < ApplicationController
     }
 
     task_reminder_fields.each do |field, default_value|
-      # 只有当字段存在时才设置默认值
       if config.has_attribute?(field)
-        # 如果值为nil，则设置默认值
-        config.send("#{field}=", default_value) if config.send(field).nil?
+        current_value = config.send(field)
+        Rails.logger.debug "[Webhook] Field #{field}: current_value=#{current_value.inspect}, has_attribute=#{config.has_attribute?(field)}"
+        # 如果值为nil或blank，则设置默认值
+        if current_value.nil?
+          config.send("#{field}=", default_value)
+          Rails.logger.debug "[Webhook] Set default value for #{field}: #{default_value.inspect}"
+        end
       end
     end
   end

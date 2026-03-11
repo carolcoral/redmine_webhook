@@ -40,6 +40,9 @@ class WebhookConfig < ActiveRecord::Base
     define_method("#{field}=") do |value|
       if has_attribute?(field)
         write_attribute(field, value)
+      else
+        # 字段不存在时，不抛出错误，静默忽略
+        Rails.logger.debug "[WebhookConfig] Field #{field} does not exist, skipping assignment"
       end
     end
   end
@@ -51,11 +54,18 @@ class WebhookConfig < ActiveRecord::Base
   end
 
   def self.for_project(project)
-    # 只查询存在的字段
-    columns_to_select = column_names.select do |col|
-      !TASK_REMINDER_FIELDS.map(&:to_s).include?(col)
+    # 检查哪些任务提醒字段存在于数据库中
+    existing_columns = column_names
+    task_reminder_fields_to_exclude = TASK_REMINDER_FIELDS.map(&:to_s).reject { |field| existing_columns.include?(field) }
+
+    # 只排除不存在的字段
+    if task_reminder_fields_to_exclude.any?
+      config = select(column_names - task_reminder_fields_to_exclude).where(project_id: project.id).first_or_initialize
+    else
+      # 所有字段都存在，直接查询
+      config = where(project_id: project.id).first_or_initialize
     end
-    config = select(columns_to_select).where(project_id: project.id).first_or_initialize
+
     # 确保 enabled_statuses 是数组
     if config.enabled_statuses.is_a?(String)
       # 如果是字符串，尝试解析（可能序列化有问题）
