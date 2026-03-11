@@ -22,20 +22,27 @@ module WebhookTaskReminder
       # 2. 如果明确指定使用缓存锁，则尝试使用缓存锁
       # 3. 默认情况下，使用数据库锁（适用于多容器部署）
 
-      if force_database_lock
-        @logger.info "[WebhookTaskReminder] Force using database lock (WEBHOOK_FORCE_DB_LOCK=true)"
-        @lock = DatabaseLock.new
-      elsif default_use_cache_lock
-        @logger.info "[WebhookTaskReminder] Using cache lock (WEBHOOK_USE_CACHE_LOCK=true)"
-        @lock = lock || CacheLock.new
-      else
-        # 默认使用数据库锁
-        @logger.info "[WebhookTaskReminder] Default using database lock (suitable for multi-container deployment)"
-        @logger.info "[WebhookTaskReminder] To use cache lock, set WEBHOOK_USE_CACHE_LOCK=true"
-        @lock = lock || DatabaseLock.new
-      end
+      begin
+        if force_database_lock
+          @logger.info "[WebhookTaskReminder] Force using database lock (WEBHOOK_FORCE_DB_LOCK=true)"
+          @lock = DatabaseLock.new
+        elsif default_use_cache_lock
+          @logger.info "[WebhookTaskReminder] Using cache lock (WEBHOOK_USE_CACHE_LOCK=true)"
+          @lock = lock || CacheLock.new
+        else
+          # 默认使用数据库锁
+          @logger.info "[WebhookTaskReminder] Default using database lock (suitable for multi-container deployment)"
+          @logger.info "[WebhookTaskReminder] To use cache lock, set WEBHOOK_USE_CACHE_LOCK=true"
+          @lock = lock || DatabaseLock.new
+        end
 
-      @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name}"
+        @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name}"
+      rescue => e
+        # 如果创建数据库锁失败，降级到缓存锁
+        @logger.warn "[WebhookTaskReminder] Failed to create database lock: #{e.message}, falling back to cache lock"
+        @lock = CacheLock.new
+        @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name} (fallback)"
+      end
     end
 
     def tick(now: nil)
