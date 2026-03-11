@@ -1,4 +1,5 @@
 require 'active_support/time'
+require 'socket'
 
 module WebhookTaskReminder
   class Runner
@@ -8,12 +9,13 @@ module WebhookTaskReminder
       logger: Rails.logger,
       cache: Rails.cache,
       holiday_calendar: HolidayCalendar.new,
-      lock: CacheLock.new
+      lock: nil
     )
       @logger = logger
       @cache = cache
       @holiday_calendar = holiday_calendar
-      @lock = lock
+      # 自动选择锁实现：优先使用缓存锁，如果不支持分布式锁则使用数据库锁
+      @lock = lock || select_lock_backend
     end
 
     def tick(now: nil)
@@ -44,7 +46,33 @@ module WebhookTaskReminder
       @logger.error e.backtrace.first(10).join("\n")
     end
 
+    # 清理过期的锁（每天执行一次）
+    def self.cleanup_expired_locks
+      DatabaseLock.cleanup_expired_locks
+    end
+
     private
+
+    # 自动选择锁后端
+    def select_lock_backend
+      cache_lock = CacheLock.new
+
+      # 测试缓存锁是否支持分布式锁
+      probe_key = "redmine_webhook:lock_probe:#{SecureRandom.hex(8)}"
+      supports_distributed = @cache.write(probe_key, '1', expires_in: 1.second, unless_exist: true)
+      @cache.delete(probe_key) rescue nil
+
+      if supports_distributed
+        @logger.info "[WebhookTaskReminder] Using cache lock (distributed): #{@cache.class.name}"
+        return cache_lock
+      else
+        @logger.warn "[WebhookTaskReminder] Cache doesn't support distributed lock, using database lock"
+        return DatabaseLock.new
+      end
+    rescue StandardError => e
+      @logger.warn "[WebhookTaskReminder] Failed to detect lock support, using database lock: #{e.message}"
+      DatabaseLock.new
+    end
 
     def due_now?(config, now)
       now.hour == config.task_reminder_hour.to_i && now.min == config.task_reminder_minute.to_i
