@@ -9,13 +9,23 @@ module WebhookTaskReminder
       logger: Rails.logger,
       cache: Rails.cache,
       holiday_calendar: HolidayCalendar.new,
-      lock: nil
+      lock: nil,
+      force_database_lock: ENV['WEBHOOK_FORCE_DB_LOCK'] == 'true'
     )
       @logger = logger
       @cache = cache
       @holiday_calendar = holiday_calendar
-      # 自动选择锁实现：优先使用缓存锁，如果不支持分布式锁则使用数据库锁
-      @lock = lock || select_lock_backend
+
+      # 强制使用数据库锁（多容器部署推荐）
+      if force_database_lock
+        @logger.info "[WebhookTaskReminder] Force using database lock (WEBHOOK_FORCE_DB_LOCK=true)"
+        @lock = DatabaseLock.new
+      else
+        # 自动选择锁实现：优先使用缓存锁，如果不支持分布式锁则使用数据库锁
+        @lock = lock || select_lock_backend
+      end
+
+      @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name}"
     end
 
     def tick(now: nil)
