@@ -7,6 +7,10 @@ plugin_root = File.dirname(__FILE__)
 # 按正确的顺序加载以避免依赖问题
 require File.join(plugin_root, 'lib', 'webhook_notifier')
 require File.join(plugin_root, 'lib', 'webhook_issue_hook')
+require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'holiday_calendar')
+require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'cache_lock')
+require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'runner')
+require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'scheduler')
 
 Redmine::Plugin.register :redmine_webhook do
   name 'Redmine Webhook Plugin'
@@ -36,4 +40,9 @@ Rails.configuration.to_prepare do
   
   Rails.logger.info "[WebhookPlugin] Webhook plugin initialized"
   Rails.logger.info "[WebhookPlugin] WebhookIssueHook registered as listener: #{Redmine::Hook.listeners.include?(WebhookIssueHook)}"
+end
+
+# 插件加载后自动启动“任务提醒”定时器（每个进程只启动一次）
+Rails.application.config.after_initialize do
+  WebhookTaskReminder::Scheduler.start!
 end

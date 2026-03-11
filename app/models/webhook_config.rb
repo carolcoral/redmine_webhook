@@ -12,6 +12,8 @@ class WebhookConfig < ActiveRecord::Base
   after_initialize do
     self.status_templates ||= {}
     self.enabled_statuses ||= []
+
+    self.task_reminder_template ||= ''
   end
 
   def self.for_project(project)

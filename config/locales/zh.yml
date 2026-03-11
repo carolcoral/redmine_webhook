@@ -9,6 +9,13 @@ zh:
   label_notification_template: "通知模板"
   label_enabled_statuses: "启用通知的任务状态"
   label_sync_sub_projects: "子项目同步"
+  label_task_reminder_settings: "任务提醒"
+  label_task_reminder_enabled: "启用任务提醒（无指派任务提醒）"
+  label_task_reminder_time: "提醒时间"
+  label_task_reminder_template: "提醒模版"
+  label_task_reminder_available_placeholders: "可用占位符"
+  label_work_status_field_name: "工作状态字段名"
+  label_work_status_on_duty_value: "在岗判定值"
   button_select_all: "全选"
   button_select_none: "全不选"
   
@@ -19,8 +26,14 @@ zh:
   text_sync_sub_projects_info: "将当前项目的Webhook配置批量同步到选中的子项目"
   text_sub_projects_hint: "仅包含当前项目的子项目（包括多层级）"
   text_no_sub_projects: "当前项目没有子项目"
+  text_task_reminder_info: "每天到达提醒时间后，自动检查项目成员是否存在被指派的未关闭任务；若没有，则通过钉钉机器人发送聚合提醒。周末与法定节假日默认不提醒（调休上班会提醒）。"
+  text_task_reminder_time_zone: "时区：%{zone}"
+  text_task_reminder_template_info: "支持文本/Markdown。会把所有符合条件的成员合并在一条消息中发送。"
+  text_work_status_field_name_info: "User 自定义字段名称，用于筛选“在岗/休假”等状态（默认：工作状态）。为空时不按工作状态过滤。"
+  text_work_status_on_duty_value_info: "当工作状态字段的值等于该值时认为“在岗”（默认：在岗）。"
   
   placeholder_notification_template: "请输入通知消息模板"
+  placeholder_task_reminder_template: "示例：\n【${project}】任务提醒（${date}）\n以下成员当前没有被指派的未关闭任务：\n${users}"
   
   field_user: "用户"
   field_task: "任务"

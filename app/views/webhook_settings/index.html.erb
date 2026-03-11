@@ -22,6 +22,56 @@
     </p>
   </div>
 
+  <fieldset class="box" style="margin-bottom: 20px; border: 1px solid #ccc; padding: 10px;">
+    <legend><%= l(:label_task_reminder_settings) %></legend>
+    <p class="info"><%= l(:text_task_reminder_info) %></p>
+
+    <div class="box tabular" style="margin-top: 10px;">
+      <p>
+        <%= f.check_box :task_reminder_enabled %>
+        <%= f.label :task_reminder_enabled, l(:label_task_reminder_enabled) %>
+      </p>
+
+      <p>
+        <label><%= l(:label_task_reminder_time) %></label>
+        <% hours = (0..23).map { |h| [format('%02d', h), h] } %>
+        <% minutes = (0..59).map { |m| [format('%02d', m), m] } %>
+        <%= f.select :task_reminder_hour, options_for_select(hours, @webhook_config.task_reminder_hour.to_i), {}, style: 'width: 90px;' %>
+        :
+        <%= f.select :task_reminder_minute, options_for_select(minutes, @webhook_config.task_reminder_minute.to_i), {}, style: 'width: 90px;' %>
+        <em class="info"><%= l(:text_task_reminder_time_zone, zone: (Setting.respond_to?(:time_zone) ? Setting.time_zone : '')) %></em>
+      </p>
+
+      <p>
+        <%= f.label :work_status_field_name, l(:label_work_status_field_name) %>
+        <%= f.text_field :work_status_field_name, size: 30 %>
+        <em class="info"><%= l(:text_work_status_field_name_info) %></em>
+      </p>
+
+      <p>
+        <%= f.label :work_status_on_duty_value, l(:label_work_status_on_duty_value) %>
+        <%= f.text_field :work_status_on_duty_value, size: 30 %>
+        <em class="info"><%= l(:text_work_status_on_duty_value_info) %></em>
+      </p>
+    </div>
+
+    <div class="box" style="margin-top: 10px; border: 1px solid #eee; padding: 10px;">
+      <h3 style="margin-top: 0;"><%= l(:label_task_reminder_template) %></h3>
+      <p class="info"><%= l(:text_task_reminder_template_info) %></p>
+      <%= f.text_area :task_reminder_template,
+          rows: 6,
+          cols: 80,
+          placeholder: l(:placeholder_task_reminder_template),
+          style: 'width: 100%; box-sizing: border-box;' %>
+      <div style="margin-top: 10px; padding: 10px; background-color: #f5f5f5; border: 1px solid #ddd; border-radius: 3px;">
+        <p style="margin: 0 0 6px 0; font-weight: bold;"><%= l(:label_task_reminder_available_placeholders) %></p>
+        <p style="margin: 0; color: #666; font-family: monospace; font-size: 12px;">
+          <code>${project}</code> <code>${date}</code> <code>${users}</code>
+        </p>
+      </div>
+    </div>
+  </fieldset>
+
   <fieldset class="box">
     <legend><%= l(:label_status_templates) %></legend>
     <div style="margin-bottom: 15px;">

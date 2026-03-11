@@ -9,6 +9,10 @@ class WebhookNotifier
     new(webhook_config).send_notification(issue)
   end
 
+  def self.send_custom_message(webhook_config, message)
+    new(webhook_config).send_custom_message(message)
+  end
+
   def initialize(webhook_config)
     @webhook_config = webhook_config
     @project = webhook_config.project
@@ -30,6 +34,16 @@ class WebhookNotifier
     send_to_dingtalk(message)
   rescue StandardError => e
     Rails.logger.error "[Webhook] Failed to send notification: #{e.message}"
+    false
+  end
+
+  def send_custom_message(message)
+    unless @webhook_config.enabled?
+      return false
+    end
+    send_to_dingtalk(message)
+  rescue StandardError => e
+    Rails.logger.error "[Webhook] Failed to send custom message: #{e.message}"
     false
   end
 

@@ -106,7 +106,16 @@ class WebhookSettingsController < ApplicationController
   def webhook_params
     # 获取基本参数，明确声明 enabled_statuses 是数组
     permitted = params.require(:webhook_config).permit(
-      :webhook_url, :enabled, :secret_token, enabled_statuses: []
+      :webhook_url,
+      :enabled,
+      :secret_token,
+      :task_reminder_enabled,
+      :task_reminder_hour,
+      :task_reminder_minute,
+      :task_reminder_template,
+      :work_status_field_name,
+      :work_status_on_duty_value,
+      enabled_statuses: []
     )
     
     # 单独处理 status_templates，因为它包含动态键
@@ -151,6 +160,12 @@ class WebhookSettingsController < ApplicationController
           enabled: has_webhook_module ? @webhook_config.enabled : false,
           enabled_statuses: @webhook_config.enabled_statuses,
           status_templates: @webhook_config.status_templates,
+          task_reminder_enabled: has_webhook_module ? @webhook_config.task_reminder_enabled : false,
+          task_reminder_hour: @webhook_config.task_reminder_hour,
+          task_reminder_minute: @webhook_config.task_reminder_minute,
+          task_reminder_template: @webhook_config.task_reminder_template,
+          work_status_field_name: @webhook_config.work_status_field_name,
+          work_status_on_duty_value: @webhook_config.work_status_on_duty_value,
           updated_at: Time.now
         }
         
