@@ -44,13 +44,19 @@ Rails.configuration.to_prepare do
 end
 
 # 插件加载后自动启动"任务提醒"定时器（每个进程只启动一次）
-Rails.application.config.after_initialize do
-  # 确保任务提醒字段存在
-  ensure_task_reminder_fields!
+# Rails.application.config.after_initialize do
+#   begin
+#     # 确保任务提醒字段存在
+#     ensure_task_reminder_fields!
+#
+#     # 启动定时器
+#     WebhookTaskReminder::Scheduler.start!
+#   rescue => e
+#     Rails.logger.error "[WebhookPlugin] Failed to initialize task reminder: #{e.class}: #{e.message}"
+#     Rails.logger.error e.backtrace.first(5).join("\n")
+#   end
+# end
 
-  # 启动定时器
-  WebhookTaskReminder::Scheduler.start!
-end
 
 # 确保任务提醒相关字段存在的私有方法
 def ensure_task_reminder_fields!
