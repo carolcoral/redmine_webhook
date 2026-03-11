@@ -180,23 +180,29 @@ class WebhookSettingsController < ApplicationController
         }
 
         Rails.logger.debug "[Webhook] Syncing to sub-project #{project_id}: task_reminder_template=#{config_attributes[:task_reminder_template].inspect}"
-        
+
         # 查找现有配置或初始化新配置
         # 检查哪些字段不存在，只排除不存在的字段
         existing_columns = WebhookConfig.column_names
-        task_reminder_fields_to_exclude = %w[task_reminder_enabled task_reminder_hour task_reminder_minute task_reminder_template work_status_field_name work_status_on_duty_value]
-        columns_to_exclude = task_reminder_fields_to_exclude.reject { |field| existing_columns.include?(field) }
+        task_reminder_fields = %w[task_reminder_enabled task_reminder_hour task_reminder_minute task_reminder_template work_status_field_name work_status_on_duty_value]
+        missing_fields = task_reminder_fields.reject { |field| existing_columns.include?(field) }
 
-        if columns_to_exclude.any?
-          sub_config = WebhookConfig.select(existing_columns - columns_to_exclude).find_or_initialize_by(project_id: project_id)
+        Rails.logger.info "[Webhook] Sub-project #{project_id}: existing_columns=#{existing_columns.inspect}, missing_fields=#{missing_fields.inspect}"
+
+        if missing_fields.any?
+          Rails.logger.warn "[Webhook] Sub-project #{project_id}: Missing fields #{missing_fields.inspect}, will not sync these fields"
+          sub_config = WebhookConfig.select(existing_columns - missing_fields).find_or_initialize_by(project_id: project_id)
         else
           sub_config = WebhookConfig.find_or_initialize_by(project_id: project_id)
         end
 
         was_new_record = sub_config.new_record?
-        
+
+        Rails.logger.debug "[Webhook] Sub-project #{project_id}: was_new_record=#{was_new_record}, current task_reminder_template=#{sub_config.task_reminder_template.inspect}"
+
         # 更新配置（这会同时处理新建和更新）
         if sub_config.update(config_attributes)
+          Rails.logger.info "[Webhook] Sub-project #{project_id} sync success. Updated task_reminder_template to: #{sub_config.task_reminder_template.inspect}"
           if was_new_record
             created_count += 1
             Rails.logger.info "[Webhook] Created new webhook config for sub-project #{project_id} (webhook module enabled: #{has_webhook_module})"

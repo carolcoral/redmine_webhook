@@ -23,7 +23,7 @@ en:
   text_webhook_secret_token_info: "Optional secret token for DingTalk robot signature (leave empty if not using signature)"
   text_status_templates_info: "Configure notification templates for each issue status. Available placeholders (click the help icon for details):"
   text_enabled_statuses_info: "Select which issue statuses should trigger notifications (must select at least one status)"
-  text_sync_sub_projects_info: "Bulk sync the current project's webhook configuration to selected sub-projects"
+  text_sync_sub_projects_info: "Bulk sync the current project's webhook configuration (including task reminder settings) to selected sub-projects"
   text_sub_projects_hint: "Only includes sub-projects of the current project (including multi-level)"
   text_no_sub_projects: "The current project has no sub-projects"
   text_task_reminder_info: "At the reminder time each day, checks project members for any open assigned issues. If none, sends one aggregated DingTalk reminder. No reminders on weekends/public holidays by default (transfer workdays will remind)."
