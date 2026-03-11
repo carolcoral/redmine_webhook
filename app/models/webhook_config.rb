@@ -13,7 +13,7 @@ class WebhookConfig < ActiveRecord::Base
     self.status_templates ||= {}
     self.enabled_statuses ||= []
 
-    self.task_reminder_template ||= ''
+    self.task_reminder_template ||= '' if has_attribute?(:task_reminder_template)
   end
 
   def self.for_project(project)
