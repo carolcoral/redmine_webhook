@@ -23,10 +23,15 @@ module WebhookTaskReminder
 
       return unless @holiday_calendar.workday?(date)
 
-      WebhookConfig
-        .includes(:project)
-        .where(task_reminder_enabled: true)
-        .find_each do |config|
+      # 获取启用了任务提醒的配置
+      configs = if WebhookConfig.column_names.include?('task_reminder_enabled')
+        WebhookConfig.where(task_reminder_enabled: true)
+      else
+        # 如果数据库字段不存在，返回空结果
+        WebhookConfig.none
+      end
+
+      configs.includes(:project).find_each do |config|
           next unless config.enabled?
           next unless config.project&.module_enabled?(:webhook)
 

@@ -51,7 +51,11 @@ class WebhookConfig < ActiveRecord::Base
   end
 
   def self.for_project(project)
-    config = where(project_id: project.id).first_or_initialize
+    # 只查询存在的字段
+    columns_to_select = column_names.select do |col|
+      !TASK_REMINDER_FIELDS.map(&:to_s).include?(col)
+    end
+    config = select(columns_to_select).where(project_id: project.id).first_or_initialize
     # 确保 enabled_statuses 是数组
     if config.enabled_statuses.is_a?(String)
       # 如果是字符串，尝试解析（可能序列化有问题）

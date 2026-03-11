@@ -15,7 +15,7 @@ class WebhookSettingsController < ApplicationController
 
     # 为每个子项目标记是否已有webhook配置
     @sub_projects.each do |project|
-      project.has_webhook_config = WebhookConfig.where(project_id: project.id).exists?
+      project.has_webhook_config = WebhookConfig.select(:id).where(project_id: project.id).exists?
     end
   end
 
@@ -175,9 +175,12 @@ class WebhookSettingsController < ApplicationController
           updated_at: Time.now
         }
         
-        # 查找现有配置或初始化新配置
-        sub_config = WebhookConfig.find_or_initialize_by(project_id: project_id)
-        
+        # 查找现有配置或初始化新配置（只查询存在的字段）
+        columns_to_select = WebhookConfig.column_names.select do |col|
+          !%w[task_reminder_enabled task_reminder_hour task_reminder_minute task_reminder_template work_status_field_name work_status_on_duty_value].include?(col)
+        end
+        sub_config = WebhookConfig.select(columns_to_select).find_or_initialize_by(project_id: project_id)
+
         was_new_record = sub_config.new_record?
         
         # 更新配置（这会同时处理新建和更新）
