@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 # 诊断脚本：检查多容器部署配置
+# 使用方法：rails runner lib/tasks/diagnose_container.rb
 
 puts "=== 多容器部署配置诊断 ==="
 puts
@@ -40,7 +41,7 @@ puts
 begin
   if ActiveRecord::Base.connection.table_exists?(:webhook_locks)
     puts "✓ 数据库锁表已存在"
-    
+
     # 检查表结构
     columns = ActiveRecord::Base.connection.columns(:webhook_locks).map(&:name)
     puts "  表结构: #{columns.join(', ')}"
@@ -73,7 +74,7 @@ cache_lock = WebhookTaskReminder::CacheLock.new
 token1 = cache_lock.acquire(test_key, ttl: 10)
 if token1
   puts "✓ 缓存锁获取成功: #{token1}"
-  
+
   # 尝试再次获取（应该失败）
   token2 = cache_lock.acquire(test_key, ttl: 10)
   if token2
@@ -81,7 +82,7 @@ if token1
   else
     puts "✓ 缓存锁正常：第二次获取失败（预期行为）"
   end
-  
+
   cache.delete(test_key) rescue nil
 else
   puts "✗ 缓存锁获取失败"
@@ -92,11 +93,11 @@ puts
 begin
   db_lock = WebhookTaskReminder::DatabaseLock.new
   test_key2 = "redmine_webhook:test_lock:#{SecureRandom.uuid}"
-  
+
   token3 = db_lock.acquire(test_key2, ttl: 10)
   if token3
     puts "✓ 数据库锁获取成功: #{token3}"
-    
+
     # 尝试再次获取（应该失败）
     token4 = db_lock.acquire(test_key2, ttl: 10)
     if token4
@@ -107,7 +108,7 @@ begin
   else
     puts "✗ 数据库锁获取失败"
   end
-  
+
   # 清理
   WebhookTaskReminder::WebhookLock.where(key: test_key2).delete_all rescue nil
 rescue => e
