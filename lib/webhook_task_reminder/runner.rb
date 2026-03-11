@@ -165,6 +165,16 @@ module WebhookTaskReminder
       ids
     end
 
+    def get_root_project(project)
+      return project unless project.parent
+      parent = project.parent
+      while parent
+        return parent unless parent.parent
+        parent = parent.parent
+      end
+      project
+    end
+
     def sent_lock_key(project_id, now)
       date_str = now.to_date.strftime('%Y-%m-%d')
       hm = format('%02d%02d', now.hour, now.min)
@@ -217,8 +227,12 @@ module WebhookTaskReminder
       date_str = now.strftime('%Y-%m-%d')
       users_text = users.map { |u| "- #{u.name}" }.join("\n")
 
+      # 使用根项目名称
+      root_project = get_root_project(project)
+      project_name = root_project ? root_project.name.to_s : project.name.to_s
+
       text = template.dup
-      text.gsub!('${project}', project.name.to_s)
+      text.gsub!('${project}', project_name)
       text.gsub!('${date}', date_str)
       text.gsub!('${users}', users_text)
 
