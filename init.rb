@@ -3,6 +3,15 @@ require 'redmine'
 # 获取插件根目录
 plugin_root = File.dirname(__FILE__)
 
+# 配置 Zeitwerk 忽略某些文件
+# 防止自动加载诊断和测试文件
+if defined?(Rails::Autoloaders)
+  Rails.autoloaders.main.ignore(File.join(plugin_root, 'lib', 'tasks', 'test_*.rake'))
+  Rails.autoloaders.main.ignore(File.join(plugin_root, 'lib', 'tasks', 'diagnose*.rake'))
+  Rails.autoloaders.main.ignore(File.join(plugin_root, 'lib', 'tasks', 'fix_*.rake'))
+  Rails.autoloaders.main.ignore(File.join(plugin_root, 'scripts'))
+end
+
 # 在插件加载时立即加载所有必要的文件
 # 按正确的顺序加载以避免依赖问题
 require File.join(plugin_root, 'lib', 'webhook_notifier')
