@@ -7,6 +7,7 @@ class WebhookConfig < ActiveRecord::Base
   # 使用 YAML 序列化，兼容 Rails 7.2
   serialize :status_templates, coder: YAML, type: Hash
   serialize :enabled_statuses, coder: YAML, type: Array
+  serialize :task_reminder_roles, coder: YAML, type: Array
 
   # 定义任务提醒相关字段的虚拟属性（兼容旧数据）
   TASK_REMINDER_FIELDS = %i[
@@ -16,6 +17,8 @@ class WebhookConfig < ActiveRecord::Base
     task_reminder_template
     work_status_field_name
     work_status_on_duty_value
+    task_reminder_disable_sub_projects
+    task_reminder_roles
   ].freeze
 
   TASK_REMINDER_DEFAULTS = {
@@ -24,7 +27,9 @@ class WebhookConfig < ActiveRecord::Base
     task_reminder_minute: 0,
     task_reminder_template: '',
     work_status_field_name: '工作状态',
-    work_status_on_duty_value: '在岗'
+    work_status_on_duty_value: '在岗',
+    task_reminder_disable_sub_projects: false,
+    task_reminder_roles: []
   }.freeze
 
   # 为每个任务提醒字段动态定义 getter 和 setter
@@ -51,6 +56,7 @@ class WebhookConfig < ActiveRecord::Base
   after_initialize do
     self.status_templates ||= {}
     self.enabled_statuses ||= []
+    self.task_reminder_roles ||= []
   end
 
   def self.for_project(project)
@@ -78,6 +84,24 @@ class WebhookConfig < ActiveRecord::Base
     elsif !config.enabled_statuses.is_a?(Array)
       config.enabled_statuses = []
     end
+
+    # 确保 task_reminder_roles 是数组
+    if config.task_reminder_roles.is_a?(String)
+      begin
+        parsed = YAML.load(config.task_reminder_roles)
+        config.task_reminder_roles = parsed.is_a?(Array) ? parsed : []
+      rescue
+        config.task_reminder_roles = []
+      end
+    elsif !config.task_reminder_roles.is_a?(Array)
+      config.task_reminder_roles = []
+    end
+
+    # 如果角色列表为空，默认包含所有角色
+    if config.task_reminder_roles.empty?
+      config.task_reminder_roles = Role.all.pluck(:id)
+    end
+
     config
   end
 

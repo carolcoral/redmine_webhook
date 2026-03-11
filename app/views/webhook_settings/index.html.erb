@@ -27,12 +27,28 @@
     <p class="info"><%= l(:text_task_reminder_info) %></p>
 
     <div class="box tabular" style="margin-top: 10px;">
-      <p>
-        <%= f.check_box :task_reminder_enabled %>
-        <%= f.label :task_reminder_enabled, l(:label_task_reminder_enabled) %>
-      </p>
+      <%# 检查是否被父项目禁用 %>
+      <% disabled_by_parent = @project.parent && @sub_projects.nil? ? false : (@project.parent && is_task_reminder_disabled_by_parent?(@project)) %>
 
       <p>
+        <%= f.check_box :task_reminder_enabled, disabled: disabled_by_parent %>
+        <%= f.label :task_reminder_enabled, l(:label_task_reminder_enabled) %>
+        <% if disabled_by_parent %>
+          <span style="color: #d35400; margin-left: 10px; font-size: 12px;">
+            <em>（已被父项目禁用）</em>
+          </span>
+        <% end %>
+      </p>
+
+      <% if @project.children.any? %>
+        <p id="task_reminder_disable_sub_projects_option">
+          <%= f.check_box :task_reminder_disable_sub_projects %>
+          <%= f.label :task_reminder_disable_sub_projects, l(:label_task_reminder_disable_sub_projects) %>
+          <em class="info"><%= l(:text_task_reminder_disable_sub_projects_info) %></em>
+        </p>
+      <% end %>
+
+      <p id="task_reminder_time_options">
         <label><%= l(:label_task_reminder_time) %></label>
         <% hours = (0..23).map { |h| [format('%02d', h), h] } %>
         <% minutes = (0..59).map { |m| [format('%02d', m), m] } %>
@@ -42,16 +58,41 @@
         <em class="info"><%= l(:text_task_reminder_time_zone, zone: (Setting.respond_to?(:time_zone) ? Setting.time_zone : '')) %></em>
       </p>
 
-      <p>
+      <p id="task_reminder_status_field_options">
         <%= f.label :work_status_field_name, l(:label_work_status_field_name) %>
         <%= f.text_field :work_status_field_name, size: 30 %>
         <em class="info"><%= l(:text_work_status_field_name_info) %></em>
       </p>
 
-      <p>
+      <p id="task_reminder_status_value_options">
         <%= f.label :work_status_on_duty_value, l(:label_work_status_on_duty_value) %>
         <%= f.text_field :work_status_on_duty_value, size: 30 %>
         <em class="info"><%= l(:text_work_status_on_duty_value_info) %></em>
+      </p>
+
+      <p id="task_reminder_roles_options">
+        <label><%= l(:label_task_reminder_roles) %></label>
+        <div style="margin-bottom: 5px;">
+          <button type="button" onclick="toggleAllRoles(true)" class="button-small"><%= l(:button_select_all) %></button>
+          <button type="button" onclick="toggleAllRoles(false)" class="button-small"><%= l(:button_select_none) %></button>
+          <span style="margin-left: 10px; color: #666; font-size: 0.9em;">
+            <em><%= l(:text_task_reminder_roles_info) %></em>
+          </span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 10px; max-height: 200px; overflow-y: auto; border: 1px solid #eee;">
+          <% @all_roles.each do |role| %>
+            <label style="display: flex; align-items: center; padding: 5px;">
+              <%= check_box_tag "webhook_config[task_reminder_roles][]",
+                  role.id,
+                  @webhook_config.task_reminder_roles&.include?(role.id),
+                  :id => "task_reminder_role_#{role.id}",
+                  :name => "webhook_config[task_reminder_roles][]" %>
+              <span style="margin-left: 5px; font-size: 0.9em;"><%= role.name %></span>
+            </label>
+          <% end %>
+        </div>
+        <!-- 隐藏字段，确保即使没有勾选任何角色也能提交空数组 -->
+        <%= hidden_field_tag "webhook_config[task_reminder_roles][]", "", :id => "task_reminder_roles_empty" %>
       </p>
     </div>
 
@@ -271,6 +312,13 @@
   
   function toggleAllSubProjects(checked) {
     var checkboxes = document.querySelectorAll('input[name="sub_project_ids[]"]');
+    for (var i = 0; i < checkboxes.length; i++) {
+      checkboxes[i].checked = checked;
+    }
+  }
+
+  function toggleAllRoles(checked) {
+    var checkboxes = document.querySelectorAll('input[name="webhook_config[task_reminder_roles][]"]');
     for (var i = 0; i < checkboxes.length; i++) {
       checkboxes[i].checked = checked;
     }

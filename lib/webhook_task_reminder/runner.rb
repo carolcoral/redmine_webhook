@@ -64,6 +64,9 @@ module WebhookTaskReminder
           next unless config.enabled?
           next unless config.project&.module_enabled?(:webhook)
 
+          # 检查是否被子项目禁用规则排除
+          next if excluded_by_parent_project?(config)
+
           if due_now?(config, now)
             run_for_project(config, now)
           end
@@ -185,9 +188,15 @@ module WebhookTaskReminder
       # 获取所有相关项目：当前项目、所有父项目、所有子项目
       project_ids = get_related_project_ids(project)
 
+      # 获取需要提醒的角色
+      reminder_roles = config.task_reminder_roles
+      # 如果角色列表为空或无效，默认提醒所有角色的用户
+      reminder_roles = Role.all.pluck(:id) if reminder_roles.blank? || !reminder_roles.is_a?(Array)
+
       users = User
-        .joins(:memberships)
+        .joins(:memberships, :member_roles)
         .where(members: { project_id: project_ids })
+        .where(member_roles: { role_id: reminder_roles })
         .where(status: User::STATUS_ACTIVE)
         .distinct
 
@@ -321,6 +330,28 @@ module WebhookTaskReminder
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] lookup_phones failed: #{e.message}"
       {}
+    end
+
+    # 检查是否被子项目的禁用规则排除
+    def excluded_by_parent_project?(config)
+      project = config.project
+      return false unless project.parent
+
+      # 检查所有父项目
+      parent = project.parent
+      while parent
+        parent_config = WebhookConfig.find_by(project_id: parent.id)
+        if parent_config && parent_config.task_reminder_disable_sub_projects
+          @logger.info "[WebhookTaskReminder] Project #{project.id} excluded by parent project #{parent.id} (task_reminder_disable_sub_projects=true)"
+          return true
+        end
+        parent = parent.parent
+      end
+
+      false
+    rescue StandardError => e
+      @logger.error "[WebhookTaskReminder] excluded_by_parent_project? failed: #{e.message}"
+      false
     end
   end
 end

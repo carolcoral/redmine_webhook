@@ -2,20 +2,31 @@ class WebhookSettingsController < ApplicationController
   helper :webhook_settings
   before_action :find_project
   before_action :authorize
-  
+
+  # 将辅助方法暴露给视图
+  helper_method :is_task_reminder_disabled_by_parent?
+
   require 'ostruct'
 
   def index
     @webhook_config = WebhookConfig.for_project(@project)
     @issue_statuses = IssueStatus.sorted.to_a
     @sub_projects = find_all_descendants(@project.id)
+    @all_roles = Role.all.sorted.to_a
 
     # 确保新字段有默认值（用于兼容旧数据）
     set_default_values_for_task_reminder(@webhook_config)
 
+    # 如果任务提醒角色列表为空，默认选择所有角色
+    if @webhook_config.task_reminder_roles.blank?
+      @webhook_config.task_reminder_roles = @all_roles.pluck(:id)
+    end
+
     # 为每个子项目标记是否已有webhook配置
     @sub_projects.each do |project|
       project.has_webhook_config = WebhookConfig.select(:id).where(project_id: project.id).exists?
+      # 检查是否被子项目禁用规则排除
+      project.task_reminder_disabled_by_parent = is_task_reminder_disabled_by_parent?(project)
     end
   end
 
@@ -29,7 +40,12 @@ class WebhookSettingsController < ApplicationController
     if params[:webhook_config] && params[:webhook_config][:enabled_statuses].present?
       params[:webhook_config][:enabled_statuses] = params[:webhook_config][:enabled_statuses].reject(&:blank?).map(&:to_s)
     end
-    
+
+    # 确保 task_reminder_roles 是数组
+    if params[:webhook_config] && params[:webhook_config][:task_reminder_roles].present?
+      params[:webhook_config][:task_reminder_roles] = params[:webhook_config][:task_reminder_roles].reject(&:blank?).map(&:to_i)
+    end
+
     success = false
     sync_stats = { created: 0, updated: 0 }
     
@@ -120,12 +136,14 @@ class WebhookSettingsController < ApplicationController
       :enabled,
       :secret_token,
       :task_reminder_enabled,
+      :task_reminder_disable_sub_projects,
       :task_reminder_hour,
       :task_reminder_minute,
       :task_reminder_template,
       :work_status_field_name,
       :work_status_on_duty_value,
-      enabled_statuses: []
+      enabled_statuses: [],
+      task_reminder_roles: []
     )
     
     # 单独处理 status_templates，因为它包含动态键
@@ -139,7 +157,15 @@ class WebhookSettingsController < ApplicationController
     permitted[:enabled_statuses] ||= []
     # 过滤空值（来自隐藏字段的 ""）
     permitted[:enabled_statuses] = permitted[:enabled_statuses].reject { |v| v.blank? }.map(&:to_s)
-    
+
+    # 确保 task_reminder_roles 不为 nil
+    permitted[:task_reminder_roles] ||= []
+    # 如果为空数组，设置为所有角色ID
+    permitted[:task_reminder_roles] = permitted[:task_reminder_roles].reject(&:blank?).map(&:to_i)
+    if permitted[:task_reminder_roles].empty?
+      permitted[:task_reminder_roles] = Role.all.pluck(:id)
+    end
+
     permitted
   end
   
@@ -170,12 +196,14 @@ class WebhookSettingsController < ApplicationController
           enabled: has_webhook_module ? @webhook_config.enabled : false,
           enabled_statuses: @webhook_config.enabled_statuses,
           status_templates: @webhook_config.status_templates,
-          task_reminder_enabled: has_webhook_module ? @webhook_config.task_reminder_enabled : false,
+          task_reminder_enabled: has_webhook_module && !@webhook_config.task_reminder_disable_sub_projects ? @webhook_config.task_reminder_enabled : false,
+          task_reminder_disable_sub_projects: @webhook_config.task_reminder_disable_sub_projects,
           task_reminder_hour: @webhook_config.task_reminder_hour,
           task_reminder_minute: @webhook_config.task_reminder_minute,
           task_reminder_template: @webhook_config.task_reminder_template,
           work_status_field_name: @webhook_config.work_status_field_name,
           work_status_on_duty_value: @webhook_config.work_status_on_duty_value,
+          task_reminder_roles: @webhook_config.task_reminder_roles,
           updated_at: Time.now
         }
 
@@ -234,7 +262,9 @@ class WebhookSettingsController < ApplicationController
       task_reminder_minute: 0,
       task_reminder_template: '',
       work_status_field_name: '工作状态',
-      work_status_on_duty_value: '在岗'
+      work_status_on_duty_value: '在岗',
+      task_reminder_disable_sub_projects: false,
+      task_reminder_roles: []
     }
 
     task_reminder_fields.each do |field, default_value|
@@ -248,5 +278,21 @@ class WebhookSettingsController < ApplicationController
         end
       end
     end
+  end
+
+  # 检查项目的任务提醒是否被父项目禁用
+  def is_task_reminder_disabled_by_parent?(project)
+    return false unless project.parent
+
+    parent = project.parent
+    while parent
+      parent_config = WebhookConfig.find_by(project_id: parent.id)
+      if parent_config && parent_config.task_reminder_disable_sub_projects
+        return true
+      end
+      parent = parent.parent
+    end
+
+    false
   end
 end
