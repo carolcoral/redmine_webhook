@@ -92,6 +92,8 @@ module WebhookTaskReminder
       on_duty_users = fetch_on_duty_project_users(project, config)
       return if on_duty_users.empty?
 
+      @logger.info "[WebhookTaskReminder] Found #{on_duty_users.count} on-duty users in project #{project.id}: #{on_duty_users.map(&:name).join(', ')}"
+
       user_ids = on_duty_users.map(&:id)
       open_assigned_counts = Issue
         .joins(:status)
@@ -100,10 +102,17 @@ module WebhookTaskReminder
         .group(:assigned_to_id)
         .count
 
+      @logger.debug "[WebhookTaskReminder] Open task counts: #{open_assigned_counts.inspect}"
+
       no_task_users = on_duty_users.select { |u| open_assigned_counts[u.id].to_i <= 0 }
       return if no_task_users.empty?
 
-      @logger.info "[WebhookTaskReminder] Found #{no_task_users.count} users with no tasks in project #{project.id}: #{no_task_users.map(&:name).join(', ')}"
+      @logger.info "[WebhookTaskReminder] Found #{no_task_users.count} users with no open tasks in project #{project.id}: #{no_task_users.map(&:name).join(', ')}"
+      @logger.info "[WebhookTaskReminder] User details:"
+      no_task_users.each do |u|
+        task_count = open_assigned_counts[u.id].to_i
+        @logger.info "  - #{u.name} (ID: #{u.id}): Open tasks = #{task_count}"
+      end
 
       message = build_message(config, project, now, no_task_users)
       WebhookNotifier.send_custom_message(config, message)
@@ -130,9 +139,11 @@ module WebhookTaskReminder
       field_name = config.work_status_field_name.to_s.strip
       on_duty_value = config.work_status_on_duty_value.to_s.strip
 
+      # 如果没有配置工作状态字段，默认所有用户都在岗
       return users.to_a if field_name.blank? || on_duty_value.blank?
 
       status_field = CustomField.find_by(type: 'UserCustomField', name: field_name)
+      # 如果找不到工作状态字段，默认所有用户都在岗
       return users.to_a unless status_field
 
       values = CustomValue
@@ -140,7 +151,23 @@ module WebhookTaskReminder
         .pluck(:customized_id, :value)
         .to_h
 
-      users.to_a.select { |u| values[u.id].to_s.strip == on_duty_value }
+      # 筛选在岗用户：
+      # 1. 工作状态值等于设置的在岗值
+      # 2. 或者工作状态字段不存在/为空（默认认为在岗）
+      users.to_a.select do |u|
+        user_status = values[u.id].to_s.strip
+
+        # 如果工作状态为空，默认认为在岗
+        if user_status.blank?
+          @logger.debug "[WebhookTaskReminder] User #{u.name} (ID: #{u.id}) has no work status, considered on-duty"
+          true
+        # 否则检查是否等于设置的在岗值
+        else
+          is_on_duty = user_status == on_duty_value
+          @logger.debug "[WebhookTaskReminder] User #{u.name} (ID: #{u.id}) work status: #{user_status}, on-duty: #{is_on_duty}"
+          is_on_duty
+        end
+      end
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] fetch_on_duty_project_users failed: project_id=#{project.id} err=#{e.class}:#{e.message}"
       []
@@ -187,22 +214,29 @@ module WebhookTaskReminder
           @logger.info "[WebhookTaskReminder] Markdown消息嵌入昵称@: #{u.name}"
         end
 
-        # Markdown的at参数仍然需要手机号
-        at_info[:atMobiles] = users_with_phone.map { |u| phones_by_user[u.id] }
+        # Markdown的at参数仍然需要手机号（用于强提醒）
+        # 注意：如果有多个用户使用相同手机号，atMobiles会自动去重
+        # 但消息文本中的@手机号仍然会@到所有人
+        at_info[:atMobiles] = users_with_phone.map { |u| phones_by_user[u.id] }.uniq
         at_info[:atDingtalkIds] = []
         at_info[:atUserIds] = []
       else
         # 纯文本格式：使用at参数实现@提醒
         # 有手机号的用户使用atMobiles
-        at_info[:atMobiles] = users_with_phone.map { |u| phones_by_user[u.id] }
+        # 注意：如果有多个用户使用相同手机号，atMobiles会自动去重
+        # 因此需要在消息文本中为每个用户都添加@手机号或@昵称
+        at_info[:atMobiles] = users_with_phone.map { |u| phones_by_user[u.id] }.uniq
         at_info[:atDingtalkIds] = []
         at_info[:atUserIds] = []
 
+        # 在消息文本中添加@信息，确保所有用户都被@到
+        # 先添加有手机号的用户
         users_with_phone.each do |u|
-          @logger.info "[WebhookTaskReminder] 纯文本格式使用手机号at: #{u.name} (#{phones_by_user[u.id]})"
+          text += " @#{phones_by_user[u.id]}"
+          @logger.info "[WebhookTaskReminder] 纯文本格式嵌入手机号@: #{u.name} (#{phones_by_user[u.id]})"
         end
 
-        # 没有手机号的用户，将@昵称嵌入消息文本
+        # 再添加没有手机号的用户
         users_without_phone.each do |u|
           text += " @#{u.name}"
           @logger.info "[WebhookTaskReminder] 纯文本格式嵌入昵称@: #{u.name}"
