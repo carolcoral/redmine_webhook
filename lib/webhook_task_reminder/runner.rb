@@ -109,37 +109,27 @@ module WebhookTaskReminder
       project = config.project
       key = sent_lock_key(project.id, now)
 
-      @logger.info "[WebhookTaskReminder] Attempting to acquire lock for project #{project.id} at #{now.strftime('%Y-%m-%d %H:%M')}"
-
       token = @lock.acquire(key, ttl: 26.hours)
       return unless token
 
-      @logger.info "[WebhookTaskReminder] Lock acquired for project #{project.id}, processing task reminders"
+      # 获取所有相关项目：当前项目、所有父项目、所有子项目
+      project_ids = get_related_project_ids(project)
 
       on_duty_users = fetch_on_duty_project_users(project, config)
       return if on_duty_users.empty?
 
-      @logger.info "[WebhookTaskReminder] Found #{on_duty_users.count} on-duty users in project #{project.id}: #{on_duty_users.map(&:name).join(', ')}"
-
       user_ids = on_duty_users.map(&:id)
       open_assigned_counts = Issue
         .joins(:status)
-        .where(project_id: project.id, assigned_to_id: user_ids)
+        .where(project_id: project_ids, assigned_to_id: user_ids)
         .where(issue_statuses: { is_closed: false })
         .group(:assigned_to_id)
         .count
 
-      @logger.debug "[WebhookTaskReminder] Open task counts: #{open_assigned_counts.inspect}"
-
       no_task_users = on_duty_users.select { |u| open_assigned_counts[u.id].to_i <= 0 }
       return if no_task_users.empty?
 
-      @logger.info "[WebhookTaskReminder] Found #{no_task_users.count} users with no open tasks in project #{project.id}: #{no_task_users.map(&:name).join(', ')}"
-      @logger.info "[WebhookTaskReminder] User details:"
-      no_task_users.each do |u|
-        task_count = open_assigned_counts[u.id].to_i
-        @logger.info "  - #{u.name} (ID: #{u.id}): Open tasks = #{task_count}"
-      end
+      @logger.info "[WebhookTaskReminder] Sending reminder for project #{project.id}: #{no_task_users.count} users - #{no_task_users.map(&:name).join(', ')}"
 
       message = build_message(config, project, now, no_task_users)
       WebhookNotifier.send_custom_message(config, message)
@@ -147,7 +137,32 @@ module WebhookTaskReminder
       @logger.info "[WebhookTaskReminder] Task reminder sent successfully for project #{project.id}"
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] run_for_project failed: project_id=#{project&.id} err=#{e.class}:#{e.message}"
-      @logger.error e.backtrace.first(10).join("\n")
+    end
+
+    def get_related_project_ids(project)
+      ids = [project.id]
+
+      # 获取所有父项目
+      parent = project.parent
+      while parent
+        ids << parent.id
+        parent = parent.parent
+      end
+
+      # 获取所有子项目（递归）
+      ids += get_all_sub_project_ids(project)
+
+      ids.uniq
+    end
+
+    def get_all_sub_project_ids(project)
+      ids = []
+      children = Project.where(parent_id: project.id)
+      children.each do |child|
+        ids << child.id
+        ids += get_all_sub_project_ids(child)
+      end
+      ids
     end
 
     def sent_lock_key(project_id, now)
@@ -157,9 +172,12 @@ module WebhookTaskReminder
     end
 
     def fetch_on_duty_project_users(project, config)
+      # 获取所有相关项目：当前项目、所有父项目、所有子项目
+      project_ids = get_related_project_ids(project)
+
       users = User
         .joins(:memberships)
-        .where(members: { project_id: project.id })
+        .where(members: { project_id: project_ids })
         .where(status: User::STATUS_ACTIVE)
         .distinct
 
@@ -185,15 +203,7 @@ module WebhookTaskReminder
         user_status = values[u.id].to_s.strip
 
         # 如果工作状态为空，默认认为在岗
-        if user_status.blank?
-          @logger.debug "[WebhookTaskReminder] User #{u.name} (ID: #{u.id}) has no work status, considered on-duty"
-          true
-        # 否则检查是否等于设置的在岗值
-        else
-          is_on_duty = user_status == on_duty_value
-          @logger.debug "[WebhookTaskReminder] User #{u.name} (ID: #{u.id}) work status: #{user_status}, on-duty: #{is_on_duty}"
-          is_on_duty
-        end
+        user_status.blank? || user_status == on_duty_value
       end
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] fetch_on_duty_project_users failed: project_id=#{project.id} err=#{e.class}:#{e.message}"
@@ -232,13 +242,11 @@ module WebhookTaskReminder
         users_with_phone.each do |u|
           phone = phones_by_user[u.id]
           text += " @#{phone}"
-          @logger.info "[WebhookTaskReminder] Markdown消息嵌入手机号@: #{u.name} (#{phone})"
         end
 
         # 再添加没有手机号的用户（@昵称）
         users_without_phone.each do |u|
           text += " @#{u.name}"
-          @logger.info "[WebhookTaskReminder] Markdown消息嵌入昵称@: #{u.name}"
         end
 
         # Markdown的at参数仍然需要手机号（用于强提醒）
@@ -260,13 +268,11 @@ module WebhookTaskReminder
         # 先添加有手机号的用户
         users_with_phone.each do |u|
           text += " @#{phones_by_user[u.id]}"
-          @logger.info "[WebhookTaskReminder] 纯文本格式嵌入手机号@: #{u.name} (#{phones_by_user[u.id]})"
         end
 
         # 再添加没有手机号的用户
         users_without_phone.each do |u|
           text += " @#{u.name}"
-          @logger.info "[WebhookTaskReminder] 纯文本格式嵌入昵称@: #{u.name}"
         end
       end
 
@@ -297,7 +303,6 @@ module WebhookTaskReminder
                             end
       end
 
-      @logger.debug "[WebhookTaskReminder] 查询手机号结果: #{user_phones.inspect}"
       user_phones
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] lookup_phones failed: #{e.message}"
