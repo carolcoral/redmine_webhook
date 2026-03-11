@@ -41,6 +41,7 @@ module WebhookTaskReminder
         end
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] tick failed: #{e.class}:#{e.message}"
+      @logger.error e.backtrace.first(10).join("\n")
     end
 
     private
@@ -53,8 +54,12 @@ module WebhookTaskReminder
       project = config.project
       key = sent_lock_key(project.id, now)
 
+      @logger.info "[WebhookTaskReminder] Attempting to acquire lock for project #{project.id} at #{now.strftime('%Y-%m-%d %H:%M')}"
+
       token = @lock.acquire(key, ttl: 26.hours)
       return unless token
+
+      @logger.info "[WebhookTaskReminder] Lock acquired for project #{project.id}, processing task reminders"
 
       on_duty_users = fetch_on_duty_project_users(project, config)
       return if on_duty_users.empty?
@@ -70,10 +75,15 @@ module WebhookTaskReminder
       no_task_users = on_duty_users.select { |u| open_assigned_counts[u.id].to_i <= 0 }
       return if no_task_users.empty?
 
+      @logger.info "[WebhookTaskReminder] Found #{no_task_users.count} users with no tasks in project #{project.id}: #{no_task_users.map(&:name).join(', ')}"
+
       message = build_message(config, project, now, no_task_users)
       WebhookNotifier.send_custom_message(config, message)
+
+      @logger.info "[WebhookTaskReminder] Task reminder sent successfully for project #{project.id}"
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] run_for_project failed: project_id=#{project&.id} err=#{e.class}:#{e.message}"
+      @logger.error e.backtrace.first(10).join("\n")
     end
 
     def sent_lock_key(project_id, now)
@@ -120,31 +130,89 @@ module WebhookTaskReminder
       text.gsub!('${date}', date_str)
       text.gsub!('${users}', users_text)
 
-      at_mobiles = lookup_phones(users)
+      # 获取用户手机号
+      phones_by_user = lookup_phones(users)
+
+      # 区分有手机号和没有手机号的用户
+      users_with_phone = users.select { |u| phones_by_user[u.id].present? }
+      users_without_phone = users.select { |u| phones_by_user[u.id].blank? }
+
+      at_info = {
+        isAtAll: false
+      }
+
+      # 检测消息格式（基于原始模板）
+      is_markdown = template.match?(/[#*`_\[\]]/) || template.match?(/<\/?(div|p|strong|b|i|u|a|img|table|ul|ol|li|h\d|br|hr|pre|code|span)[^>]*>/i)
+
+      if is_markdown
+        # Markdown格式：将@信息直接嵌入到消息文本中
+        # 先添加有手机号的用户（@手机号，效果最佳）
+        users_with_phone.each do |u|
+          phone = phones_by_user[u.id]
+          text += " @#{phone}"
+          @logger.info "[WebhookTaskReminder] Markdown消息嵌入手机号@: #{u.name} (#{phone})"
+        end
+
+        # 再添加没有手机号的用户（@昵称）
+        users_without_phone.each do |u|
+          text += " @#{u.name}"
+          @logger.info "[WebhookTaskReminder] Markdown消息嵌入昵称@: #{u.name}"
+        end
+
+        # Markdown的at参数仍然需要手机号
+        at_info[:atMobiles] = users_with_phone.map { |u| phones_by_user[u.id] }
+        at_info[:atDingtalkIds] = []
+        at_info[:atUserIds] = []
+      else
+        # 纯文本格式：使用at参数实现@提醒
+        # 有手机号的用户使用atMobiles
+        at_info[:atMobiles] = users_with_phone.map { |u| phones_by_user[u.id] }
+        at_info[:atDingtalkIds] = []
+        at_info[:atUserIds] = []
+
+        users_with_phone.each do |u|
+          @logger.info "[WebhookTaskReminder] 纯文本格式使用手机号at: #{u.name} (#{phones_by_user[u.id]})"
+        end
+
+        # 没有手机号的用户，将@昵称嵌入消息文本
+        users_without_phone.each do |u|
+          text += " @#{u.name}"
+          @logger.info "[WebhookTaskReminder] 纯文本格式嵌入昵称@: #{u.name}"
+        end
+      end
 
       # 为了保证 @ 生效，提醒消息默认走 text（DingTalk 的 markdown @ 行为不稳定）
       {
         msgtype: 'text',
         text: { content: text },
-        at: {
-          isAtAll: false,
-          atMobiles: at_mobiles
-        }
+        at: at_info
       }
     end
 
     def lookup_phones(users)
       phone_field = CustomField.find_by(type: 'UserCustomField', name: '手机号')
-      return [] unless phone_field
+      return {} unless phone_field
 
       values = CustomValue
         .where(customized_type: 'Principal', custom_field_id: phone_field.id, customized_id: users.map(&:id))
         .pluck(:customized_id, :value)
         .to_h
 
-      users.map { |u| values[u.id].to_s.strip }.select(&:present?).uniq
-    rescue StandardError
-      []
+      # 返回 user_id -> phone 的映射，没有手机号的用户映射为 nil
+      user_phones = {}
+      users.each do |u|
+        user_phones[u.id] = if values[u.id].present?
+                              values[u.id].to_s.strip
+                            else
+                              nil
+                            end
+      end
+
+      @logger.debug "[WebhookTaskReminder] 查询手机号结果: #{user_phones.inspect}"
+      user_phones
+    rescue StandardError => e
+      @logger.error "[WebhookTaskReminder] lookup_phones failed: #{e.message}"
+      {}
     end
   end
 end
