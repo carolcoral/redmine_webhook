@@ -9,7 +9,10 @@ class WebhookSettingsController < ApplicationController
     @webhook_config = WebhookConfig.for_project(@project)
     @issue_statuses = IssueStatus.sorted.to_a
     @sub_projects = find_all_descendants(@project.id)
-    
+
+    # 确保新字段有默认值（用于兼容旧数据）
+    set_default_values_for_task_reminder(@webhook_config)
+
     # 为每个子项目标记是否已有webhook配置
     @sub_projects.each do |project|
       project.has_webhook_config = WebhookConfig.where(project_id: project.id).exists?
@@ -18,7 +21,10 @@ class WebhookSettingsController < ApplicationController
 
   def update
     @webhook_config = WebhookConfig.for_project(@project)
-    
+
+    # 确保新字段有默认值（用于兼容旧数据）
+    set_default_values_for_task_reminder(@webhook_config)
+
     # 确保 enabled_statuses 是数组
     if params[:webhook_config] && params[:webhook_config][:enabled_statuses].present?
       params[:webhook_config][:enabled_statuses] = params[:webhook_config][:enabled_statuses].reject(&:blank?).map(&:to_s)
@@ -197,5 +203,25 @@ class WebhookSettingsController < ApplicationController
     
     # 返回同步统计
     { created: created_count, updated: updated_count }
+  end
+
+  # 确保任务提醒相关字段有默认值（兼容旧数据）
+  def set_default_values_for_task_reminder(config)
+    task_reminder_fields = {
+      task_reminder_enabled: false,
+      task_reminder_hour: 9,
+      task_reminder_minute: 0,
+      task_reminder_template: '',
+      work_status_field_name: '工作状态',
+      work_status_on_duty_value: '在岗'
+    }
+
+    task_reminder_fields.each do |field, default_value|
+      # 只有当字段存在时才设置默认值
+      if config.has_attribute?(field)
+        # 如果值为nil，则设置默认值
+        config.send("#{field}=", default_value) if config.send(field).nil?
+      end
+    end
   end
 end
