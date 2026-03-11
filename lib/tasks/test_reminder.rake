@@ -26,7 +26,7 @@ namespace :webhook do
       exit
     end
 
-    puts "找到 #{on_duty_users.count} 个"在岗"用户:"
+    puts "找到 #{on_duty_users.count} 个\"在岗\"用户:"
     on_duty_users.each do |u|
       puts "  - #{u.name} (ID: #{u.id}, 登录: #{u.login})"
     end
