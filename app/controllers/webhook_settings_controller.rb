@@ -12,7 +12,8 @@ class WebhookSettingsController < ApplicationController
     @webhook_config = WebhookConfig.for_project(@project)
     @issue_statuses = IssueStatus.sorted.to_a
     @sub_projects = find_all_descendants(@project.id)
-    @all_roles = Role.all.sorted.to_a
+    # 只获取非内置角色（排除匿名用户、非成员用户）
+    @all_roles = Role.where(builtin: false).sorted.to_a
 
     # 确保新字段有默认值（用于兼容旧数据）
     set_default_values_for_task_reminder(@webhook_config)
@@ -160,10 +161,10 @@ class WebhookSettingsController < ApplicationController
 
     # 确保 task_reminder_roles 不为 nil
     permitted[:task_reminder_roles] ||= []
-    # 如果为空数组，设置为所有角色ID
+    # 如果为空数组，设置为所有非内置角色ID
     permitted[:task_reminder_roles] = permitted[:task_reminder_roles].reject(&:blank?).map(&:to_i)
     if permitted[:task_reminder_roles].empty?
-      permitted[:task_reminder_roles] = Role.all.pluck(:id)
+      permitted[:task_reminder_roles] = Role.where(builtin: false).pluck(:id)
     end
 
     permitted

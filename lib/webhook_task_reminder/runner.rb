@@ -191,7 +191,10 @@ module WebhookTaskReminder
       # 获取需要提醒的角色
       reminder_roles = config.task_reminder_roles
       # 如果角色列表为空或无效，默认提醒所有角色的用户
-      reminder_roles = Role.all.pluck(:id) if reminder_roles.blank? || !reminder_roles.is_a?(Array)
+      if reminder_roles.blank? || !reminder_roles.is_a?(Array)
+        # 只包含非内置角色（排除匿名用户、非成员用户）
+        reminder_roles = Role.where(builtin: false).pluck(:id)
+      end
 
       users = User
         .joins(:memberships, :member_roles)
