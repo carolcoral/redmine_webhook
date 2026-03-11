@@ -8,12 +8,46 @@ class WebhookConfig < ActiveRecord::Base
   serialize :status_templates, coder: YAML, type: Hash
   serialize :enabled_statuses, coder: YAML, type: Array
 
+  # 定义任务提醒相关字段的虚拟属性（兼容旧数据）
+  TASK_REMINDER_FIELDS = %i[
+    task_reminder_enabled
+    task_reminder_hour
+    task_reminder_minute
+    task_reminder_template
+    work_status_field_name
+    work_status_on_duty_value
+  ].freeze
+
+  TASK_REMINDER_DEFAULTS = {
+    task_reminder_enabled: false,
+    task_reminder_hour: 9,
+    task_reminder_minute: 0,
+    task_reminder_template: '',
+    work_status_field_name: '工作状态',
+    work_status_on_duty_value: '在岗'
+  }.freeze
+
+  # 为每个任务提醒字段动态定义 getter 和 setter
+  TASK_REMINDER_FIELDS.each do |field|
+    define_method(field) do
+      if has_attribute?(field)
+        read_attribute(field)
+      else
+        TASK_REMINDER_DEFAULTS[field]
+      end
+    end
+
+    define_method("#{field}=") do |value|
+      if has_attribute?(field)
+        write_attribute(field, value)
+      end
+    end
+  end
+
   # 初始化时确保不为 nil
   after_initialize do
     self.status_templates ||= {}
     self.enabled_statuses ||= []
-
-    self.task_reminder_template ||= '' if has_attribute?(:task_reminder_template)
   end
 
   def self.for_project(project)
