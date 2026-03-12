@@ -70,8 +70,10 @@
         <em class="info"><%= l(:text_work_status_on_duty_value_info) %></em>
       </p>
 
-      <p id="task_reminder_roles_options">
-        <label><%= l(:label_task_reminder_roles) %></label>
+      <div id="task_reminder_roles_options">
+        <p style="margin: 0 0 5px 0;">
+          <label><%= l(:label_task_reminder_roles) %></label>
+        </p>
         <div style="margin-bottom: 5px;">
           <button type="button" onclick="toggleAllRoles(true)" class="button-small"><%= l(:button_select_all) %></button>
           <button type="button" onclick="toggleAllRoles(false)" class="button-small"><%= l(:button_select_none) %></button>
@@ -79,9 +81,9 @@
             <em><%= l(:text_task_reminder_roles_info) %></em>
           </span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, auto)); gap: 10px; padding: 10px; max-height: 200px; overflow-y: auto; border: 1px solid #eee; box-sizing: border-box;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, auto)); gap: 10px; padding: 10px; max-height: 200px; overflow-y: auto; border: 1px solid #eee; box-sizing: border-box; margin: 0;">
           <% @all_roles.each do |role| %>
-            <label style="display: flex; align-items: center; padding: 5px; box-sizing: border-box; overflow: hidden;">
+            <label style="display: flex; align-items: center; padding: 5px; box-sizing: border-box; overflow: hidden; width: 100%;">
               <%= check_box_tag "webhook_config[task_reminder_roles][]",
                   role.id,
                   @webhook_config.task_reminder_roles&.include?(role.id),
@@ -93,7 +95,7 @@
         </div>
         <!-- 隐藏字段，确保即使没有勾选任何角色也能提交空数组 -->
         <%= hidden_field_tag "webhook_config[task_reminder_roles][]", "", :id => "task_reminder_roles_empty" %>
-      </p>
+      </div>
     </div>
 
     <div class="box" style="margin-top: 10px; border: 1px solid #eee; padding: 10px;">
