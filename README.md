@@ -42,20 +42,20 @@ bundle exec rake redmine:plugins:migrate RAILS_ENV=production
 touch tmp/restart.txt
 ```
 
-## ⚙️ 配置说明
+> 💡 **详细安装与配置指南**：查看 [USAGE.md](USAGE.md)
 
-### 钉钉机器人设置
+## ⚙️ 快速配置
+
+### 钉钉机器人
 1. 群设置 → 智能群助手 → 添加机器人 → 自定义
-2. 复制 Webhook URL：`https://oapi.dingtalk.com/robot/send?access_token=xxx`
-3. （可选）启用签名验证并复制密钥
+2. 复制 Webhook URL
 
-### 插件配置
+### 插件基础配置
 进入 **项目 → Webhook** 菜单：
 - ✅ 启用 Webhook
 - 🔗 填写 Webhook 地址
 - 🔑 填写密钥令牌（可选）
 - 📝 编辑通知模板
-- ⏰ 配置任务提醒
 
 ## 📋 模板变量
 
@@ -70,12 +70,6 @@ touch tmp/restart.txt
 | `${priority}` | 优先级 | 紧急 |
 | `${tracker}` | 跟踪类型 | Bug |
 | `${assigned_to}` | 指派人 | 李四 |
-
-**任务提醒专用变量**：
-| 变量 | 说明 |
-|------|------|
-| `${date}` | 提醒日期 |
-| `${users}` | 成员列表（每行一个） |
 
 ### 模板示例
 
@@ -94,31 +88,16 @@ ${user} 更新了任务 "${task}"
 **任务：** ${task}
 **状态：** ${status}
 **操作人：** ${user}
-**指派人：** ${assigned_to}
 
 [查看详情](${url})
 ```
 
-**任务提醒：**
-```
-【${project}】任务提醒（${date}）
-以下成员当前没有被指派的未关闭任务：
-${users}
-```
+> 💡 **更多模板示例与最佳实践**：查看 [USAGE.md - 模板编写指南](USAGE.md#模板编写指南)
 
-## 📱 配置手机号强提醒
+## 🔗 相关文档
 
-1. 管理 → 自定义字段 → 新建用户字段，名称为"手机号"
-2. 管理 → 用户 → 编辑 → 填写手机号
-3. 在模板中使用 `${assigned_to}` 变量
-
-**效果：**
-- 有手机号：强提醒（弹窗+红色标记）
-- 无手机号：显示 @昵称
-
-## 🔗 相关链接
-
-- 📖 [更新日志](CHANGELOG.md)
+- 📖 [详细使用教程](USAGE.md) - 完整的配置和使用指南
+- 📋 [更新日志](CHANGELOG.md) - 版本历史和变更记录
 - 🐛 [问题反馈](https://github.com/carolcoral/redmine_webhook/issues)
 - ⭐ [项目主页](https://github.com/carolcoral/redmine_webhook)
 
