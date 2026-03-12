@@ -67,6 +67,14 @@
   font-weight: normal;
 }
 
+/* Fix for role selection grid - override negative margin */
+.webhook-settings #task_reminder_roles_options label,
+.webhook-settings #enabled_statuses_options label,
+.webhook-settings #sub_projects_options label {
+  margin-left: 0;
+  width: auto;
+}
+
 /* Sub-projects grid - scoped */
 .webhook-settings .sub-projects-grid {
   max-height: 200px;
