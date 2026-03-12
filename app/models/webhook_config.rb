@@ -97,9 +97,9 @@ class WebhookConfig < ActiveRecord::Base
       config.task_reminder_roles = []
     end
 
-    # 如果角色列表为空，默认包含所有角色
+    # 如果角色列表为空，默认包含所有非内置角色
     if config.task_reminder_roles.empty?
-      config.task_reminder_roles = Role.all.pluck(:id)
+      config.task_reminder_roles = Role.where(builtin: false).pluck(:id)
     end
 
     config
