@@ -79,15 +79,15 @@
             <em><%= l(:text_task_reminder_roles_info) %></em>
           </span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 10px; max-height: 200px; overflow-y: auto; border: 1px solid #eee;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, auto)); gap: 10px; padding: 10px; max-height: 200px; overflow-y: auto; border: 1px solid #eee; box-sizing: border-box;">
           <% @all_roles.each do |role| %>
-            <label style="display: flex; align-items: center; padding: 5px;">
+            <label style="display: flex; align-items: center; padding: 5px; box-sizing: border-box; overflow: hidden;">
               <%= check_box_tag "webhook_config[task_reminder_roles][]",
                   role.id,
                   @webhook_config.task_reminder_roles&.include?(role.id),
                   :id => "task_reminder_role_#{role.id}",
                   :name => "webhook_config[task_reminder_roles][]" %>
-              <span style="margin-left: 5px; font-size: 0.9em;"><%= role.name %></span>
+              <span style="margin-left: 5px; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><%= role.name %></span>
             </label>
           <% end %>
         </div>
