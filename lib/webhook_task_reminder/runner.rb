@@ -197,7 +197,7 @@ module WebhookTaskReminder
       end
 
       users = User
-        .joins(:memberships, :member_roles)
+        .joins(memberships: :member_roles)
         .where(members: { project_id: project_ids })
         .where(member_roles: { role_id: reminder_roles })
         .where(status: User::STATUS_ACTIVE)
