@@ -17,8 +17,6 @@ end
 require File.join(plugin_root, 'lib', 'webhook_notifier')
 require File.join(plugin_root, 'lib', 'webhook_issue_hook')
 require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'holiday_calendar')
-require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'cache_lock')
-require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'database_lock')
 require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'runner')
 require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'scheduler')
 
