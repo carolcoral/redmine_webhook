@@ -8,6 +8,7 @@ class WebhookConfig < ActiveRecord::Base
   serialize :status_templates, coder: YAML, type: Hash
   serialize :enabled_statuses, coder: YAML, type: Array
   serialize :task_reminder_roles, coder: YAML, type: Array
+  serialize :task_reminder_ip_whitelist, coder: YAML, type: Array
 
   # 定义任务提醒相关字段的虚拟属性（兼容旧数据）
   TASK_REMINDER_FIELDS = %i[
@@ -19,6 +20,14 @@ class WebhookConfig < ActiveRecord::Base
     work_status_on_duty_value
     task_reminder_disable_sub_projects
     task_reminder_roles
+    task_reminder_ip_whitelist
+  ].freeze
+
+  # 定义告警相关字段的虚拟属性
+  ALERT_FIELDS = %i[
+    alert_webhook_url
+    alert_secret_token
+    alert_enabled
   ].freeze
 
   TASK_REMINDER_DEFAULTS = {
@@ -29,7 +38,14 @@ class WebhookConfig < ActiveRecord::Base
     work_status_field_name: '工作状态',
     work_status_on_duty_value: '在岗',
     task_reminder_disable_sub_projects: false,
-    task_reminder_roles: []
+    task_reminder_roles: [],
+    task_reminder_ip_whitelist: []
+  }.freeze
+
+  ALERT_DEFAULTS = {
+    alert_webhook_url: '',
+    alert_secret_token: '',
+    alert_enabled: false
   }.freeze
 
   # 为每个任务提醒字段动态定义 getter 和 setter
@@ -52,11 +68,31 @@ class WebhookConfig < ActiveRecord::Base
     end
   end
 
+  # 为每个告警字段动态定义 getter 和 setter
+  ALERT_FIELDS.each do |field|
+    define_method(field) do
+      if has_attribute?(field)
+        read_attribute(field)
+      else
+        ALERT_DEFAULTS[field]
+      end
+    end
+
+    define_method("#{field}=") do |value|
+      if has_attribute?(field)
+        write_attribute(field, value)
+      else
+        Rails.logger.debug "[WebhookConfig] Field #{field} does not exist, skipping assignment"
+      end
+    end
+  end
+
   # 初始化时确保不为 nil
   after_initialize do
     self.status_templates ||= {}
     self.enabled_statuses ||= []
     self.task_reminder_roles ||= []
+    self.task_reminder_ip_whitelist ||= []
   end
 
   def self.for_project(project)
@@ -95,6 +131,18 @@ class WebhookConfig < ActiveRecord::Base
       end
     elsif !config.task_reminder_roles.is_a?(Array)
       config.task_reminder_roles = []
+    end
+
+    # 确保 task_reminder_ip_whitelist 是数组
+    if config.task_reminder_ip_whitelist.is_a?(String)
+      begin
+        parsed = YAML.load(config.task_reminder_ip_whitelist)
+        config.task_reminder_ip_whitelist = parsed.is_a?(Array) ? parsed : []
+      rescue
+        config.task_reminder_ip_whitelist = []
+      end
+    elsif !config.task_reminder_ip_whitelist.is_a?(Array)
+      config.task_reminder_ip_whitelist = []
     end
 
     # 如果角色列表为空，默认包含所有非内置角色

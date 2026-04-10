@@ -8,41 +8,11 @@ module WebhookTaskReminder
     def initialize(
       logger: Rails.logger,
       cache: Rails.cache,
-      holiday_calendar: HolidayCalendar.new,
-      lock: nil,
-      force_database_lock: ENV['WEBHOOK_FORCE_DB_LOCK'] == 'true',
-      default_use_cache_lock: ENV['WEBHOOK_USE_CACHE_LOCK'] == 'true'
+      holiday_calendar: HolidayCalendar.new
     )
       @logger = logger
       @cache = cache
       @holiday_calendar = holiday_calendar
-
-      # 锁后端选择逻辑：
-      # 1. 如果明确指定强制使用数据库锁，则使用数据库锁
-      # 2. 如果明确指定使用缓存锁，则尝试使用缓存锁
-      # 3. 默认情况下，使用数据库锁（适用于多容器部署）
-
-      begin
-        if force_database_lock
-          @logger.info "[WebhookTaskReminder] Force using database lock (WEBHOOK_FORCE_DB_LOCK=true)"
-          @lock = DatabaseLock.new
-        elsif default_use_cache_lock
-          @logger.info "[WebhookTaskReminder] Using cache lock (WEBHOOK_USE_CACHE_LOCK=true)"
-          @lock = lock || CacheLock.new
-        else
-          # 默认使用数据库锁
-          @logger.info "[WebhookTaskReminder] Default using database lock (suitable for multi-container deployment)"
-          @logger.info "[WebhookTaskReminder] To use cache lock, set WEBHOOK_USE_CACHE_LOCK=true"
-          @lock = lock || DatabaseLock.new
-        end
-
-        @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name}"
-      rescue => e
-        # 如果创建数据库锁失败，降级到缓存锁
-        @logger.warn "[WebhookTaskReminder] Failed to create database lock: #{e.message}, falling back to cache lock"
-        @lock = CacheLock.new
-        @logger.info "[WebhookTaskReminder] Lock backend: #{@lock.class.name} (fallback)"
-      end
     end
 
     def tick(now: nil)
@@ -51,6 +21,10 @@ module WebhookTaskReminder
       date = now.to_date
 
       return unless @holiday_calendar.workday?(date)
+
+      # 获取当前服务器的IP地址
+      current_ip = get_current_ip
+      @logger.info "[WebhookTaskReminder] Current server IP: #{current_ip}"
 
       # 获取启用了任务提醒的配置
       configs = if WebhookConfig.column_names.include?('task_reminder_enabled')
@@ -67,8 +41,14 @@ module WebhookTaskReminder
           # 检查是否被子项目禁用规则排除
           next if excluded_by_parent_project?(config)
 
+          # 检查IP白名单
+          unless ip_allowed?(config, current_ip)
+            @logger.info "[WebhookTaskReminder] IP #{current_ip} not in whitelist for project #{config.project_id}, skipping"
+            next
+          end
+
           if due_now?(config, now)
-            run_for_project(config, now)
+            run_for_project(config, now, current_ip)
           end
         end
     rescue StandardError => e
@@ -76,44 +56,48 @@ module WebhookTaskReminder
       @logger.error e.backtrace.first(10).join("\n")
     end
 
-    # 清理过期的锁（每天执行一次）
-    def self.cleanup_expired_locks
-      DatabaseLock.cleanup_expired_locks
-    end
-
     private
 
-    # 自动选择锁后端
-    def select_lock_backend
-      cache_lock = CacheLock.new
+    # 获取当前服务器的IP地址
+    def get_current_ip
+      # 优先从环境变量获取（方便Docker和云环境配置）
+      return ENV['WEBHOOK_TASK_REMINDER_IP'] if ENV['WEBHOOK_TASK_REMINDER_IP'].present?
 
-      # 测试缓存锁是否支持分布式锁
-      probe_key = "redmine_webhook:lock_probe:#{SecureRandom.hex(8)}"
-      supports_distributed = @cache.write(probe_key, '1', expires_in: 1.second, unless_exist: true)
-      @cache.delete(probe_key) rescue nil
-
-      if supports_distributed
-        @logger.info "[WebhookTaskReminder] Using cache lock (distributed): #{@cache.class.name}"
-        return cache_lock
-      else
-        @logger.warn "[WebhookTaskReminder] Cache doesn't support distributed lock, using database lock"
-        return DatabaseLock.new
+      # 尝试获取本地IP地址
+      begin
+        # 使用UDP socket获取本机IP（不实际发送数据）
+        udp = UDPSocket.new
+        udp.connect('8.8.8.8', 1)
+        ip = udp.addr.last
+        udp.close
+        ip
+      rescue => e
+        @logger.warn "[WebhookTaskReminder] Failed to get IP via UDP: #{e.message}"
+        # 回退到hostname方式
+        IPSocket.getaddress(Socket.gethostname)
       end
-    rescue StandardError => e
-      @logger.warn "[WebhookTaskReminder] Failed to detect lock support, using database lock: #{e.message}"
-      DatabaseLock.new
+    rescue => e
+      @logger.error "[WebhookTaskReminder] Failed to get current IP: #{e.message}"
+      '127.0.0.1'
+    end
+
+    # 检查当前IP是否在白名单中
+    def ip_allowed?(config, current_ip)
+      whitelist = config.task_reminder_ip_whitelist
+      
+      # 如果白名单为空或未设置，允许所有IP执行（向后兼容）
+      return true if whitelist.blank? || !whitelist.is_a?(Array)
+      
+      # 检查当前IP是否在白名单中
+      whitelist.include?(current_ip)
     end
 
     def due_now?(config, now)
       now.hour == config.task_reminder_hour.to_i && now.min == config.task_reminder_minute.to_i
     end
 
-    def run_for_project(config, now)
+    def run_for_project(config, now, current_ip)
       project = config.project
-      key = sent_lock_key(project.id, now)
-
-      token = @lock.acquire(key, ttl: 26.hours)
-      return unless token
 
       # 获取所有相关项目：当前项目、所有父项目、所有子项目
       project_ids = get_related_project_ids(project)
@@ -135,11 +119,18 @@ module WebhookTaskReminder
       @logger.info "[WebhookTaskReminder] Sending reminder for project #{project.id}: #{no_task_users.count} users - #{no_task_users.map(&:name).join(', ')}"
 
       message = build_message(config, project, now, no_task_users)
-      WebhookNotifier.send_custom_message(config, message)
+      result = WebhookNotifier.send_custom_message(config, message)
 
-      @logger.info "[WebhookTaskReminder] Task reminder sent successfully for project #{project.id}"
+      if result
+        @logger.info "[WebhookTaskReminder] Task reminder sent successfully for project #{project.id}"
+      else
+        @logger.error "[WebhookTaskReminder] Failed to send task reminder for project #{project.id}"
+        send_alert(config, "任务提醒发送失败", "项目：#{project.name}\n时间：#{now.strftime('%Y-%m-%d %H:%M')}\n执行IP：#{current_ip}\n错误：Webhook发送失败")
+      end
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] run_for_project failed: project_id=#{project&.id} err=#{e.class}:#{e.message}"
+      send_alert(config, "任务提醒执行异常", "项目：#{project&.name}\n时间：#{now.strftime('%Y-%m-%d %H:%M')}\n执行IP：#{current_ip}\n异常：#{e.class}\n消息：#{e.message}\n\n堆栈：\n#{e.backtrace.first(5).join("\n")}")
+      raise
     end
 
     def get_related_project_ids(project)
@@ -176,12 +167,6 @@ module WebhookTaskReminder
         parent = parent.parent
       end
       project
-    end
-
-    def sent_lock_key(project_id, now)
-      date_str = now.to_date.strftime('%Y-%m-%d')
-      hm = format('%02d%02d', now.hour, now.min)
-      "redmine_webhook:task_reminder:sent:project:#{project_id}:#{date_str}:#{hm}"
     end
 
     def fetch_on_duty_project_users(project, config)
@@ -335,6 +320,40 @@ module WebhookTaskReminder
       {}
     end
 
+    # 发送告警通知
+    def send_alert(config, title, content)
+      return unless config.alert_enabled && config.alert_webhook_url.present?
+
+      message = {
+        msgtype: 'text',
+        text: {
+          content: "【告警】#{title}\n\n#{content}"
+        },
+        at: {
+          isAtAll: false
+        }
+      }
+
+      # 创建临时配置对象用于发送告警
+      alert_config = OpenStruct.new(
+        webhook_url: config.alert_webhook_url,
+        secret_token: config.alert_secret_token,
+        enabled: true,
+        project: config.project
+      )
+
+      # 使用WebhookNotifier发送告警
+      result = WebhookNotifier.send_custom_message(alert_config, message)
+      
+      if result
+        @logger.info "[WebhookTaskReminder] Alert sent successfully: #{title}"
+      else
+        @logger.error "[WebhookTaskReminder] Failed to send alert: #{title}"
+      end
+    rescue StandardError => e
+      @logger.error "[WebhookTaskReminder] Failed to send alert: #{e.message}"
+    end
+
     # 检查是否被子项目的禁用规则排除
     def excluded_by_parent_project?(config)
       project = config.project
@@ -358,4 +377,3 @@ module WebhookTaskReminder
     end
   end
 end
-
