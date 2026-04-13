@@ -36,6 +36,18 @@ Redmine::Plugin.register :redmine_webhook do
        :caption => :label_webhook,
        :after => :settings,
        :param => :project_id
+
+  menu :admin_menu, :webhook_plugin_settings,
+       { :controller => 'webhook_plugin_settings', :action => 'index' },
+       :caption => :label_webhook,
+       :after => :plugins,
+       :if => Proc.new { User.current.admin? }
+end
+
+# 添加插件设置路由
+Rails.application.routes.prepend do
+  match 'settings/plugin/redmine_webhook', to: 'webhook_plugin_settings#index', via: [:get]
+  match 'settings/plugin/redmine_webhook', to: 'webhook_plugin_settings#update', via: [:put, :patch], as: :webhook_plugin_settings
 end
 
 # 确保钩子被 Redmine 识别

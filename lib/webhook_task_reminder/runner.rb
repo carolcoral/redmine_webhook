@@ -322,7 +322,9 @@ module WebhookTaskReminder
 
     # 发送告警通知
     def send_alert(config, title, content)
-      return unless config.alert_enabled && config.alert_webhook_url.present?
+      # 从全局插件设置中获取告警配置
+      plugin_settings = Setting.plugin_redmine_webhook || {}
+      return unless plugin_settings[:alert_enabled] && plugin_settings[:alert_webhook_url].present?
 
       message = {
         msgtype: 'text',
@@ -336,8 +338,8 @@ module WebhookTaskReminder
 
       # 创建临时配置对象用于发送告警
       alert_config = OpenStruct.new(
-        webhook_url: config.alert_webhook_url,
-        secret_token: config.alert_secret_token,
+        webhook_url: plugin_settings[:alert_webhook_url],
+        secret_token: plugin_settings[:alert_secret_token],
         enabled: true,
         project: config.project
       )

@@ -1,6 +1,7 @@
 en:
   label_webhook: "Webhook"
   label_webhook_settings: "Webhook Settings"
+  label_webhook_plugin_settings: "Webhook Plugin Settings"
   label_webhook_enabled: "Enable Webhook"
   label_webhook_url: "Webhook URL"
   label_webhook_secret_token: "Secret Token"

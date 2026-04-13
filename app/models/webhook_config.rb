@@ -23,13 +23,6 @@ class WebhookConfig < ActiveRecord::Base
     task_reminder_ip_whitelist
   ].freeze
 
-  # 定义告警相关字段的虚拟属性
-  ALERT_FIELDS = %i[
-    alert_webhook_url
-    alert_secret_token
-    alert_enabled
-  ].freeze
-
   TASK_REMINDER_DEFAULTS = {
     task_reminder_enabled: false,
     task_reminder_hour: 9,
@@ -40,12 +33,6 @@ class WebhookConfig < ActiveRecord::Base
     task_reminder_disable_sub_projects: false,
     task_reminder_roles: [],
     task_reminder_ip_whitelist: []
-  }.freeze
-
-  ALERT_DEFAULTS = {
-    alert_webhook_url: '',
-    alert_secret_token: '',
-    alert_enabled: false
   }.freeze
 
   # 为每个任务提醒字段动态定义 getter 和 setter
@@ -63,25 +50,6 @@ class WebhookConfig < ActiveRecord::Base
         write_attribute(field, value)
       else
         # 字段不存在时，不抛出错误，静默忽略
-        Rails.logger.debug "[WebhookConfig] Field #{field} does not exist, skipping assignment"
-      end
-    end
-  end
-
-  # 为每个告警字段动态定义 getter 和 setter
-  ALERT_FIELDS.each do |field|
-    define_method(field) do
-      if has_attribute?(field)
-        read_attribute(field)
-      else
-        ALERT_DEFAULTS[field]
-      end
-    end
-
-    define_method("#{field}=") do |value|
-      if has_attribute?(field)
-        write_attribute(field, value)
-      else
         Rails.logger.debug "[WebhookConfig] Field #{field} does not exist, skipping assignment"
       end
     end

@@ -1,6 +1,7 @@
 zh:
   label_webhook: "Webhook"
   label_webhook_settings: "Webhook设置"
+  label_webhook_plugin_settings: "Webhook插件设置"
   label_webhook_enabled: "启用Webhook"
   label_webhook_url: "Webhook地址"
   label_webhook_secret_token: "密钥令牌"

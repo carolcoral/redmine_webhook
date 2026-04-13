@@ -143,9 +143,6 @@ class WebhookSettingsController < ApplicationController
       :task_reminder_template,
       :work_status_field_name,
       :work_status_on_duty_value,
-      :alert_enabled,
-      :alert_webhook_url,
-      :alert_secret_token,
       enabled_statuses: [],
       task_reminder_roles: [],
       task_reminder_ip_whitelist: []
@@ -221,9 +218,6 @@ class WebhookSettingsController < ApplicationController
           work_status_on_duty_value: @webhook_config.work_status_on_duty_value,
           task_reminder_roles: @webhook_config.task_reminder_roles,
           task_reminder_ip_whitelist: @webhook_config.task_reminder_ip_whitelist,
-          alert_enabled: @webhook_config.alert_enabled,
-          alert_webhook_url: @webhook_config.alert_webhook_url,
-          alert_secret_token: @webhook_config.alert_secret_token,
           updated_at: Time.now
         }
 
@@ -293,23 +287,6 @@ class WebhookSettingsController < ApplicationController
         current_value = config.send(field)
         Rails.logger.debug "[Webhook] Field #{field}: current_value=#{current_value.inspect}, has_attribute=#{config.has_attribute?(field)}"
         # 如果值为nil或blank，则设置默认值
-        if current_value.nil?
-          config.send("#{field}=", default_value)
-          Rails.logger.debug "[Webhook] Set default value for #{field}: #{default_value.inspect}"
-        end
-      end
-    end
-
-    # 告警字段默认值
-    alert_fields = {
-      alert_enabled: false,
-      alert_webhook_url: '',
-      alert_secret_token: ''
-    }
-
-    alert_fields.each do |field, default_value|
-      if config.has_attribute?(field)
-        current_value = config.send(field)
         if current_value.nil?
           config.send("#{field}=", default_value)
           Rails.logger.debug "[Webhook] Set default value for #{field}: #{default_value.inspect}"

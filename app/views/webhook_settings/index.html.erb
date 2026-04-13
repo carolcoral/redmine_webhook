@@ -127,30 +127,7 @@
       </div>
     </div>
 
-    <%# 告警设置区域 %>
-    <div class="box" style="margin-top: 20px; border: 1px solid #e74c3c; padding: 15px; background-color: #fdf2f2;">
-      <h3 style="margin-top: 0; color: #c0392b;"><%= l(:label_alert_settings) %></h3>
-      <p class="info" style="color: #666;"><%= l(:text_alert_settings_info) %></p>
-
-      <div class="box tabular" style="margin-top: 10px; background-color: #fff;">
-        <p>
-          <%= f.check_box :alert_enabled %>
-          <%= f.label :alert_enabled, l(:label_alert_enabled) %>
-        </p>
-
-        <p>
-          <%= f.label :alert_webhook_url, l(:label_alert_webhook_url) %>
-          <%= f.text_field :alert_webhook_url, size: 60 %>
-          <em class="info"><%= l(:text_alert_webhook_url_info) %></em>
-        </p>
-
-        <p>
-          <%= f.label :alert_secret_token, l(:label_alert_secret_token) %>
-          <%= f.text_field :alert_secret_token, size: 60 %>
-          <em class="info"><%= l(:text_alert_secret_token_info) %></em>
-        </p>
-      </div>
-    </div>
+    <%# 告警设置已移至插件管理页面 %>
   </fieldset>
 
   <fieldset class="box">
