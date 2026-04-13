@@ -3,7 +3,7 @@
 [![Redmine](https://img.shields.io/badge/Redmine-6.1%2B-blue)](https://www.redmine.org/)
 [![Ruby](https://img.shields.io/badge/Ruby-2.7%2B-red)](https://www.ruby-lang.org/)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.0.4-orange)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.5-orange)](CHANGELOG.md)
 
 Redmine 钉钉通知插件，支持任务状态变更实时通知与智能提醒。
 
@@ -14,7 +14,7 @@ Redmine 钉钉通知插件，支持任务状态变更实时通知与智能提醒
 - **智能过滤**：仅提醒在岗且无指派任务的成员
 - **多项目支持**：涵盖当前项目及所有父子项目
 - **角色筛选**：按角色精准提醒，排除内置角色
-- **多容器部署**：数据库分布式锁，自动防重
+- **多容器部署**：全局IP白名单 + 缓存锁防重
 
 ### 💬 智能@提醒
 - **手机号强提醒**：配置用户手机号实现弹窗+红色标记提醒

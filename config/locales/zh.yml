@@ -1,6 +1,7 @@
 zh:
   label_webhook: "Webhook"
   label_webhook_settings: "Webhook设置"
+  label_webhook_plugin_settings: "Webhook插件设置"
   label_webhook_enabled: "启用Webhook"
   label_webhook_url: "Webhook地址"
   label_webhook_secret_token: "密钥令牌"
@@ -18,6 +19,11 @@ zh:
   label_task_reminder_roles: "提醒角色"
   label_work_status_field_name: "工作状态字段名"
   label_work_status_on_duty_value: "在岗判定值"
+  label_task_reminder_ip_whitelist: "执行IP白名单"
+  label_alert_settings: "告警通知设置"
+  label_alert_enabled: "启用告警通知"
+  label_alert_webhook_url: "告警Webhook地址"
+  label_alert_secret_token: "告警密钥令牌"
   button_select_all: "全选"
   button_select_none: "全不选"
   
@@ -35,7 +41,11 @@ zh:
   text_task_reminder_roles_info: "仅对所选角色的成员发送任务提醒。默认勾选所有角色。"
   text_work_status_field_name_info: "User 自定义字段名称，用于筛选\"在岗/休假\"等状态（默认：工作状态）。为空时不按工作状态过滤。"
   text_work_status_on_duty_value_info: "当工作状态字段的值等于该值时认为\"在岗\"（默认：在岗）。"
-  
+  text_task_reminder_ip_whitelist_info: "每行一个IP地址，只有这些IP的服务器才会执行定时任务提醒。留空表示允许所有IP执行（向后兼容）。支持通过环境变量 WEBHOOK_TASK_REMINDER_IP 手动指定当前服务器IP。"
+  text_alert_settings_info: "当任务提醒执行失败或发生异常时，发送告警通知到指定的Webhook地址"
+  text_alert_webhook_url_info: "用于接收告警通知的钉钉机器人Webhook地址"
+  text_alert_secret_token_info: "告警钉钉机器人的签名密钥（如果不使用签名可留空）"
+
   placeholder_notification_template: "请输入通知消息模板"
   placeholder_task_reminder_template: "示例：\n【${project}】任务提醒（${date}）\n以下成员当前没有被指派的未关闭任务：\n${users}"
   

@@ -1,6 +1,7 @@
 en:
   label_webhook: "Webhook"
   label_webhook_settings: "Webhook Settings"
+  label_webhook_plugin_settings: "Webhook Plugin Settings"
   label_webhook_enabled: "Enable Webhook"
   label_webhook_url: "Webhook URL"
   label_webhook_secret_token: "Secret Token"
@@ -18,6 +19,11 @@ en:
   label_task_reminder_roles: "Reminder roles"
   label_work_status_field_name: "Work status field name"
   label_work_status_on_duty_value: "On-duty value"
+  label_task_reminder_ip_whitelist: "Execution IP Whitelist"
+  label_alert_settings: "Alert Notification Settings"
+  label_alert_enabled: "Enable Alert Notifications"
+  label_alert_webhook_url: "Alert Webhook URL"
+  label_alert_secret_token: "Alert Secret Token"
   button_select_all: "Select All"
   button_select_none: "Select None"
   
@@ -35,7 +41,11 @@ en:
   text_task_reminder_roles_info: "Send task reminders only to members of selected roles. All roles are selected by default."
   text_work_status_field_name_info: "User custom field name used to filter on-duty/vacation status (default: Work Status). Leave blank to disable filtering."
   text_work_status_on_duty_value_info: "If the work status field equals this value, the user is considered on-duty (default: On duty)."
-  
+  text_task_reminder_ip_whitelist_info: "One IP address per line. Only servers with these IPs will execute scheduled task reminders. Leave blank to allow all IPs (backward compatible). You can manually specify the current server IP via the WEBHOOK_TASK_REMINDER_IP environment variable."
+  text_alert_settings_info: "Send alert notifications to the specified webhook when task reminder execution fails or encounters exceptions"
+  text_alert_webhook_url_info: "DingTalk robot webhook URL for receiving alert notifications"
+  text_alert_secret_token_info: "Secret token for alert DingTalk robot signature (leave empty if not using signature)"
+
   placeholder_notification_template: "Enter notification message template"
   placeholder_task_reminder_template: "Example:\n[${project}] Task reminder (${date})\nThe following members have no open assigned issues:\n${users}"
   

@@ -1,0 +1,40 @@
+<div class="box" style="border: 1px solid #e74c3c; padding: 15px; background-color: #fdf2f2; border-radius: 4px;">
+  <h3 style="margin-top: 0; color: #c0392b;"><%= l(:label_alert_settings) %></h3>
+  <p class="info" style="color: #666; margin-bottom: 15px;"><%= l(:text_alert_settings_info) %></p>
+
+  <p>
+    <%= label_tag 'settings_alert_enabled', l(:label_alert_enabled) %>
+    <%= check_box_tag 'settings[alert_enabled]', '1', settings['alert_enabled'] %>
+  </p>
+
+  <p>
+    <%= label_tag 'settings_alert_webhook_url', l(:label_alert_webhook_url) %>
+    <%= text_field_tag 'settings[alert_webhook_url]', settings['alert_webhook_url'], size: 60 %>
+    <em class="info"><%= l(:text_alert_webhook_url_info) %></em>
+  </p>
+
+  <p>
+    <%= label_tag 'settings_alert_secret_token', l(:label_alert_secret_token) %>
+    <%= text_field_tag 'settings[alert_secret_token]', settings['alert_secret_token'], size: 60 %>
+    <em class="info"><%= l(:text_alert_secret_token_info) %></em>
+  </p>
+</div>
+
+<div class="box" style="border: 1px solid #3498db; padding: 15px; background-color: #f0f8ff; border-radius: 4px; margin-top: 15px;">
+  <h3 style="margin-top: 0; color: #2980b9;"><%= l(:label_task_reminder_ip_whitelist) %></h3>
+  <p class="info" style="color: #666; margin-bottom: 15px;"><%= l(:text_task_reminder_ip_whitelist_info) %></p>
+
+  <p>
+    <%= label_tag 'settings_ip_whitelist', l(:label_task_reminder_ip_whitelist) %>
+    <%= text_area_tag 'settings[ip_whitelist]', settings['ip_whitelist'], rows: 4, cols: 60, style: 'width: 100%; box-sizing: border-box; font-family: monospace;' %>
+    <em class="info"><%= l(:text_task_reminder_ip_whitelist_info) %></em>
+  </p>
+</div>
+
+<style>
+  .info {
+    color: #666;
+    font-size: 0.9em;
+    margin-left: 10px;
+  }
+</style>

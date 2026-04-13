@@ -96,6 +96,12 @@
         <!-- 隐藏字段，确保即使没有勾选任何角色也能提交空数组 -->
         <%= hidden_field_tag "webhook_config[task_reminder_roles][]", "", :id => "task_reminder_roles_empty_hidden" %>
       </div>
+
+      <div style="margin-top: 15px; padding: 10px; background-color: #fff3cd; border: 1px solid #ffc107; border-radius: 4px;">
+        <p style="margin: 0; color: #856404; font-size: 13px;">
+          <strong>提示：</strong>IP白名单设置已移至<strong>「管理 → 插件 → Webhook插件 → 配置」</strong>页面进行统一管理。
+        </p>
+      </div>
     </div>
 
     <div class="box" style="margin-top: 10px; border: 1px solid #eee; padding: 10px;">
@@ -116,6 +122,8 @@
         </p>
       </div>
     </div>
+
+    <%# 告警设置已移至插件管理页面 %>
   </fieldset>
 
   <fieldset class="box">

@@ -1,0 +1,52 @@
+diff a/app/views/webhook_settings/index.html.erb b/app/views/webhook_settings/index.html.erb	(rejected hunks)
+@@ -28,27 +28,27 @@
+       🔔 <%= l(:label_task_reminder) %>
+     </h3>
+ 
+-    <% if @task_reminder.present? %>
++    <% if @task_reminder.present? && @task_reminder.respond_to?(:remind_hour) %>
+       <p>
+-        <%= check_box_tag 'task_reminder[enabled]', '1', @task_reminder.enabled?, id: 'task_reminder_enabled' %>
++        <%= check_box_tag 'task_reminder[enabled]', '1', @task_reminder.respond_to?(:enabled?) ? @task_reminder.enabled? : false, id: 'task_reminder_enabled' %>
+         <%= label_tag 'task_reminder_enabled', l(:label_task_reminder_enabled) %>
+         <em class="info"><%= l(:text_task_reminder_info) %></em>
+       </p>
+ 
+-      <div id="task_reminder_options" style="<%= @task_reminder.enabled? ? '' : 'display: none;' %>">
++      <div id="task_reminder_options" style="<%= (@task_reminder.respond_to?(:enabled?) && @task_reminder.enabled?) ? '' : 'display: none;' %>">
+         <p>
+           <%= label_tag 'task_reminder_remind_hour', l(:label_remind_time) %>
+           <div style="display: inline-block; margin: 0 10px;">
+             <%= select_tag 'task_reminder[remind_hour]',
+                 options_for_select((0..23).map { |h| [format('%02d', h), h] },
+-                @task_reminder.remind_hour || 9),
++                (@task_reminder.respond_to?(:remind_hour) && @task_reminder.remind_hour) || 9),
+                 class: 'time-select' %>
+             <span style="font-weight: bold;">时</span>
+           </div>
+           <div style="display: inline-block; margin: 0 10px;">
+             <%= select_tag 'task_reminder[remind_minute]',
+                 options_for_select((0..59).map { |m| [format('%02d', m), m] },
+-                @task_reminder.remind_minute || 0),
++                (@task_reminder.respond_to?(:remind_minute) && @task_reminder.remind_minute) || 0),
+                 class: 'time-select' %>
+             <span style="font-weight: bold;">分</span>
+           </div>
+@@ -60,7 +60,7 @@
+           <%= select_tag 'task_reminder[timezone]',
+               options_for_select(
+                 ActiveSupport::TimeZone.all.map { |tz| ["#{tz.name} (#{tz.formatted_offset})", tz.name] },
+-                @task_reminder.timezone || Setting.time_zone || 'UTC'
++                (@task_reminder.respond_to?(:timezone) && @task_reminder.timezone) || Setting.time_zone || 'UTC'
+               ),
+               class: 'timezone-select' %>
+           <em class="info"><%= l(:text_timezone_info) %></em>
+@@ -69,7 +69,7 @@
+         <p>
+           <%= label_tag 'task_reminder[reminder_template]', l(:label_reminder_template) %><br/>
+           <%= text_area_tag 'task_reminder[reminder_template]',
+-              @task_reminder.reminder_template,
++              @task_reminder.respond_to?(:reminder_template) ? @task_reminder.reminder_template : nil,
+               rows: 6,
+               cols: 80,
+               class: 'template-input',

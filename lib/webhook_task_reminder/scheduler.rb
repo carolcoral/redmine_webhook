@@ -7,11 +7,11 @@ module WebhookTaskReminder
         return if started?
 
         @started = true
-        @task = Concurrent::TimerTask.new(execution_interval: 30, timeout_interval: 25) do
+        @task = Concurrent::TimerTask.new(execution_interval: 60, timeout_interval: 55) do
           Runner.new.tick
         end
         @task.execute
-        Rails.logger.info "[WebhookTaskReminder] scheduler started"
+        Rails.logger.info "[WebhookTaskReminder] scheduler started (interval: 60 seconds)"
       rescue StandardError => e
         @started = false
         Rails.logger.error "[WebhookTaskReminder] scheduler start failed: #{e.class}:#{e.message}"

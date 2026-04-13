@@ -17,8 +17,6 @@ end
 require File.join(plugin_root, 'lib', 'webhook_notifier')
 require File.join(plugin_root, 'lib', 'webhook_issue_hook')
 require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'holiday_calendar')
-require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'cache_lock')
-require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'database_lock')
 require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'runner')
 require File.join(plugin_root, 'lib', 'webhook_task_reminder', 'scheduler')
 
@@ -26,7 +24,7 @@ Redmine::Plugin.register :redmine_webhook do
   name 'Redmine Webhook Plugin'
   author 'carolcoral'
   description 'Webhook notification plugin for Redmine with DingTalk support'
-  version '1.0.4'
+  version '1.0.5'
   url 'https://github.com/carolcoral/redmine_webhook'
   author_url 'https://github.com/carolcoral'
 
@@ -38,6 +36,15 @@ Redmine::Plugin.register :redmine_webhook do
        :caption => :label_webhook,
        :after => :settings,
        :param => :project_id
+
+  settings default: {
+    alert_enabled: false,
+    alert_webhook_url: '',
+    alert_secret_token: '',
+    ip_whitelist: ''
+  }, partial: 'settings/redmine_webhook/webhook_alert_settings',
+     name: 'webhook_alert_settings',
+     title: :label_alert_settings
 end
 
 # 确保钩子被 Redmine 识别
