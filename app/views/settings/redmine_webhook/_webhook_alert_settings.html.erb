@@ -4,18 +4,18 @@
 
   <p>
     <%= label_tag 'settings_alert_enabled', l(:label_alert_enabled) %>
-    <%= check_box_tag 'settings[redmine_webhook][alert_enabled]', '1', @settings[:redmine_webhook][:alert_enabled] %>
+    <%= check_box_tag 'settings[redmine_webhook][alert_enabled]', '1', settings[:redmine_webhook][:alert_enabled] %>
   </p>
 
   <p>
     <%= label_tag 'settings_alert_webhook_url', l(:label_alert_webhook_url) %>
-    <%= text_field_tag 'settings[redmine_webhook][alert_webhook_url]', @settings[:redmine_webhook][:alert_webhook_url], size: 60 %>
+    <%= text_field_tag 'settings[redmine_webhook][alert_webhook_url]', settings[:redmine_webhook][:alert_webhook_url], size: 60 %>
     <em class="info"><%= l(:text_alert_webhook_url_info) %></em>
   </p>
 
   <p>
     <%= label_tag 'settings_alert_secret_token', l(:label_alert_secret_token) %>
-    <%= text_field_tag 'settings[redmine_webhook][alert_secret_token]', @settings[:redmine_webhook][:alert_secret_token], size: 60 %>
+    <%= text_field_tag 'settings[redmine_webhook][alert_secret_token]', settings[:redmine_webhook][:alert_secret_token], size: 60 %>
     <em class="info"><%= l(:text_alert_secret_token_info) %></em>
   </p>
 </div>
