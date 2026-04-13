@@ -16,69 +16,71 @@ module WebhookTaskReminder
     end
 
     def tick(now: nil)
-      time_zone = Setting.respond_to?(:time_zone) ? Setting.time_zone : nil
-      now = now || (time_zone.present? ? Time.use_zone(time_zone) { Time.zone.now } : Time.now)
-      date = now.to_date
+      begin
+        time_zone = Setting.respond_to?(:time_zone) ? Setting.time_zone : nil
+        now = now || (time_zone.present? ? Time.use_zone(time_zone) { Time.zone.now } : Time.now)
+        date = now.to_date
 
-      return unless @holiday_calendar.workday?(date)
+        return unless @holiday_calendar.workday?(date)
 
-      # 获取当前服务器的IP地址
-      current_ip = get_current_ip
-      @logger.info "[WebhookTaskReminder] ============================================"
-      @logger.info "[WebhookTaskReminder] Tick started at #{now.strftime('%Y-%m-%d %H:%M:%S')} - Current server IP: #{current_ip}"
+        # 获取当前服务器的IP地址
+        current_ip = get_current_ip
+        @logger.info "[WebhookTaskReminder] ============================================"
+        @logger.info "[WebhookTaskReminder] Tick started at #{now.strftime('%Y-%m-%d %H:%M:%S')} - Current server IP: #{current_ip}"
 
-      # 检查全局IP白名单（从插件设置中获取）
-      plugin_settings = Setting.plugin_redmine_webhook || {}
-      whitelist_text = plugin_settings[:ip_whitelist].to_s.strip
-      whitelist = whitelist_text.blank? ? [] : whitelist_text.split(/\r?\n/).map(&:strip).reject(&:blank?)
+        # 检查全局IP白名单（从插件设置中获取）
+        plugin_settings = Setting.plugin_redmine_webhook || {}
+        whitelist_text = plugin_settings[:ip_whitelist].to_s.strip
+        whitelist = whitelist_text.blank? ? [] : whitelist_text.split(/\r?\n/).map(&:strip).reject(&:blank?)
 
-      @logger.info "[WebhookTaskReminder] Configured IP whitelist: #{whitelist.inspect}"
+        @logger.info "[WebhookTaskReminder] Configured IP whitelist: #{whitelist.inspect}"
 
-      if whitelist.present?
-        if whitelist.include?(current_ip)
-          @logger.info "[WebhookTaskReminder] IP #{current_ip} is in whitelist, proceeding with tasks"
+        if whitelist.present?
+          if whitelist.include?(current_ip)
+            @logger.info "[WebhookTaskReminder] IP #{current_ip} is in whitelist, proceeding with tasks"
+          else
+            @logger.warn "[WebhookTaskReminder] IP #{current_ip} is NOT in whitelist (#{whitelist.inspect}), skipping all tasks"
+            return
+          end
         else
-          @logger.warn "[WebhookTaskReminder] IP #{current_ip} is NOT in whitelist (#{whitelist.inspect}), skipping all tasks"
-          return
+          @logger.info "[WebhookTaskReminder] IP whitelist is empty, allowing all IPs (backward compatible)"
         end
-      else
-        @logger.info "[WebhookTaskReminder] IP whitelist is empty, allowing all IPs (backward compatible)"
-      end
 
-      # 获取启用了任务提醒的配置
-      configs = if WebhookConfig.column_names.include?('task_reminder_enabled')
-        WebhookConfig.where(task_reminder_enabled: true)
-      else
-        # 如果数据库字段不存在，返回空结果
-        WebhookConfig.none
-      end
+        # 获取启用了任务提醒的配置
+        configs = if WebhookConfig.column_names.include?('task_reminder_enabled')
+          WebhookConfig.where(task_reminder_enabled: true)
+        else
+          # 如果数据库字段不存在，返回空结果
+          WebhookConfig.none
+        end
 
-      processed_count = 0
-      configs.includes(:project).find_each do |config|
-          next unless config.enabled?
-          next unless config.project&.module_enabled?(:webhook)
+        processed_count = 0
+        configs.includes(:project).find_each do |config|
+            next unless config.enabled?
+            next unless config.project&.module_enabled?(:webhook)
 
-          # 检查是否被子项目禁用规则排除
-          next if excluded_by_parent_project?(config)
+            # 检查是否被子项目禁用规则排除
+            next if excluded_by_parent_project?(config)
 
-          if due_now?(config, now)
-            # 使用分布式锁防止重复发送（基于项目ID和时间分钟）
-            lock_key = "webhook_task_reminder:lock:#{config.project_id}:#{now.strftime('%Y%m%d%H%M')}"
-            if acquire_lock(lock_key, 300) # 锁5分钟
-              processed_count += 1
-              run_for_project(config, now, current_ip)
-              release_lock(lock_key)
-            else
-              @logger.info "[WebhookTaskReminder] Skipping project #{config.project_id} - already processed in this minute"
+            if due_now?(config, now)
+              # 使用分布式锁防止重复发送（基于项目ID和时间分钟）
+              lock_key = "webhook_task_reminder:lock:#{config.project_id}:#{now.strftime('%Y%m%d%H%M')}"
+              if acquire_lock(lock_key, 300) # 锁5分钟
+                processed_count += 1
+                run_for_project(config, now, current_ip)
+                release_lock(lock_key)
+              else
+                @logger.info "[WebhookTaskReminder] Skipping project #{config.project_id} - already processed in this minute"
+              end
             end
           end
-        end
 
-      @logger.info "[WebhookTaskReminder] Tick completed - processed #{processed_count} projects, server IP: #{current_ip}"
-      @logger.info "[WebhookTaskReminder] ============================================"
-    rescue StandardError => e
-      @logger.error "[WebhookTaskReminder] tick failed: #{e.class}:#{e.message}"
-      @logger.error e.backtrace.first(10).join("\n")
+        @logger.info "[WebhookTaskReminder] Tick completed - processed #{processed_count} projects, server IP: #{current_ip}"
+        @logger.info "[WebhookTaskReminder] ============================================"
+      rescue StandardError => e
+        @logger.error "[WebhookTaskReminder] tick failed: #{e.class}:#{e.message}"
+        @logger.error e.backtrace.first(10).join("\n")
+      end
     end
 
     private
@@ -88,7 +90,6 @@ module WebhookTaskReminder
       # 优先从环境变量获取（方便Docker和云环境配置）
       return ENV['WEBHOOK_TASK_REMINDER_IP'] if ENV['WEBHOOK_TASK_REMINDER_IP'].present?
 
-      # 尝试获取本地IP地址
       begin
         # 使用UDP socket获取本机IP（不实际发送数据）
         udp = UDPSocket.new
@@ -101,9 +102,6 @@ module WebhookTaskReminder
         # 回退到hostname方式
         IPSocket.getaddress(Socket.gethostname)
       end
-    rescue => e
-      @logger.error "[WebhookTaskReminder] Failed to get current IP: #{e.message}"
-      '127.0.0.1'
     end
 
     # 检查当前IP是否在白名单中（从全局插件设置中获取）
@@ -129,22 +127,24 @@ module WebhookTaskReminder
 
     # 获取分布式锁（基于Rails.cache）
     def acquire_lock(lock_key, ttl_seconds = 300)
-      # 使用 fetch 并设置过期时间实现锁
-      # 如果 key 不存在则设置并返回 true，如果存在则返回 false
-      lock_value = Time.now.to_i.to_s
-      if @cache.fetch(lock_key, expires_in: ttl_seconds) { lock_value }
-        # 检查是否是刚刚获取的锁（避免删除他人持有的锁）
-        current = @cache.read(lock_key)
-        if current == lock_value
-          @logger.debug "[WebhookTaskReminder] Acquired lock: #{lock_key}"
-          return true
+      begin
+        # 使用 fetch 并设置过期时间实现锁
+        # 如果 key 不存在则设置并返回 true，如果存在则返回 false
+        lock_value = Time.now.to_i.to_s
+        if @cache.fetch(lock_key, expires_in: ttl_seconds) { lock_value }
+          # 检查是否是刚刚获取的锁（避免删除他人持有的锁）
+          current = @cache.read(lock_key)
+          if current == lock_value
+            @logger.debug "[WebhookTaskReminder] Acquired lock: #{lock_key}"
+            return true
+          end
         end
+        @logger.debug "[WebhookTaskReminder] Failed to acquire lock (already held): #{lock_key}"
+        false
+      rescue => e
+        @logger.warn "[WebhookTaskReminder] Lock error #{lock_key}: #{e.message}"
+        true # 失败时允许执行，避免完全阻塞
       end
-      @logger.debug "[WebhookTaskReminder] Failed to acquire lock (already held): #{lock_key}"
-      false
-    rescue => e
-      @logger.warn "[WebhookTaskReminder] Lock error #{lock_key}: #{e.message}"
-      true # 失败时允许执行，避免完全阻塞
     end
 
     # 释放分布式锁
@@ -156,47 +156,48 @@ module WebhookTaskReminder
         @logger.warn "[WebhookTaskReminder] Failed to release lock #{lock_key}: #{e.message}"
       end
     end
-    end
 
     def due_now?(config, now)
       now.hour == config.task_reminder_hour.to_i && now.min == config.task_reminder_minute.to_i
     end
 
     def run_for_project(config, now, current_ip)
-      project = config.project
+      begin
+        project = config.project
 
-      # 获取所有相关项目：当前项目、所有父项目、所有子项目
-      project_ids = get_related_project_ids(project)
+        # 获取所有相关项目：当前项目、所有父项目、所有子项目
+        project_ids = get_related_project_ids(project)
 
-      on_duty_users = fetch_on_duty_project_users(project, config)
-      return if on_duty_users.empty?
+        on_duty_users = fetch_on_duty_project_users(project, config)
+        return if on_duty_users.empty?
 
-      user_ids = on_duty_users.map(&:id)
-      open_assigned_counts = Issue
-        .joins(:status)
-        .where(project_id: project_ids, assigned_to_id: user_ids)
-        .where(issue_statuses: { is_closed: false })
-        .group(:assigned_to_id)
-        .count
+        user_ids = on_duty_users.map(&:id)
+        open_assigned_counts = Issue
+          .joins(:status)
+          .where(project_id: project_ids, assigned_to_id: user_ids)
+          .where(issue_statuses: { is_closed: false })
+          .group(:assigned_to_id)
+          .count
 
-      no_task_users = on_duty_users.select { |u| open_assigned_counts[u.id].to_i <= 0 }
-      return if no_task_users.empty?
+        no_task_users = on_duty_users.select { |u| open_assigned_counts[u.id].to_i <= 0 }
+        return if no_task_users.empty?
 
-      @logger.info "[WebhookTaskReminder] Sending reminder for project #{project.id}: #{no_task_users.count} users - #{no_task_users.map(&:name).join(', ')}"
+        @logger.info "[WebhookTaskReminder] Sending reminder for project #{project.id}: #{no_task_users.count} users - #{no_task_users.map(&:name).join(', ')}"
 
-      message = build_message(config, project, now, no_task_users)
-      result = WebhookNotifier.send_custom_message(config, message)
+        message = build_message(config, project, now, no_task_users)
+        result = WebhookNotifier.send_custom_message(config, message)
 
-      if result
-        @logger.info "[WebhookTaskReminder] Task reminder sent successfully for project #{project.id}"
-      else
-        @logger.error "[WebhookTaskReminder] Failed to send task reminder for project #{project.id}"
-        send_alert(config, "任务提醒发送失败", "项目：#{project.name}\n时间：#{now.strftime('%Y-%m-%d %H:%M')}\n执行IP：#{current_ip}\n错误：Webhook发送失败")
+        if result
+          @logger.info "[WebhookTaskReminder] Task reminder sent successfully for project #{project.id}"
+        else
+          @logger.error "[WebhookTaskReminder] Failed to send task reminder for project #{project.id}"
+          send_alert(config, "任务提醒发送失败", "项目：#{project.name}\n时间：#{now.strftime('%Y-%m-%d %H:%M')}\n执行IP：#{current_ip}\n错误：Webhook发送失败")
+        end
+      rescue StandardError => e
+        @logger.error "[WebhookTaskReminder] run_for_project failed: project_id=#{project&.id} err=#{e.class}:#{e.message}"
+        send_alert(config, "任务提醒执行异常", "项目：#{project&.name}\n时间：#{now.strftime('%Y-%m-%d %H:%M')}\n执行IP：#{current_ip}\n异常：#{e.class}\n消息：#{e.message}\n\n堆栈：\n#{e.backtrace.first(5).join("\n")}")
+        raise
       end
-    rescue StandardError => e
-      @logger.error "[WebhookTaskReminder] run_for_project failed: project_id=#{project&.id} err=#{e.class}:#{e.message}"
-      send_alert(config, "任务提醒执行异常", "项目：#{project&.name}\n时间：#{now.strftime('%Y-%m-%d %H:%M')}\n执行IP：#{current_ip}\n异常：#{e.class}\n消息：#{e.message}\n\n堆栈：\n#{e.backtrace.first(5).join("\n")}")
-      raise
     end
 
     def get_related_project_ids(project)
@@ -236,51 +237,53 @@ module WebhookTaskReminder
     end
 
     def fetch_on_duty_project_users(project, config)
-      # 获取所有相关项目：当前项目、所有父项目、所有子项目
-      project_ids = get_related_project_ids(project)
+      begin
+        # 获取所有相关项目：当前项目、所有父项目、所有子项目
+        project_ids = get_related_project_ids(project)
 
-      # 获取需要提醒的角色
-      reminder_roles = config.task_reminder_roles
-      # 如果角色列表为空或无效，默认提醒所有角色的用户
-      if reminder_roles.blank? || !reminder_roles.is_a?(Array)
-        # 只包含非内置角色（排除匿名用户、非成员用户）
-        reminder_roles = Role.where(builtin: false).pluck(:id)
+        # 获取需要提醒的角色
+        reminder_roles = config.task_reminder_roles
+        # 如果角色列表为空或无效，默认提醒所有角色的用户
+        if reminder_roles.blank? || !reminder_roles.is_a?(Array)
+          # 只包含非内置角色（排除匿名用户、非成员用户）
+          reminder_roles = Role.where(builtin: false).pluck(:id)
+        end
+
+        users = User
+          .joins(memberships: :member_roles)
+          .where(members: { project_id: project_ids })
+          .where(member_roles: { role_id: reminder_roles })
+          .where(status: User::STATUS_ACTIVE)
+          .distinct
+
+        field_name = config.work_status_field_name.to_s.strip
+        on_duty_value = config.work_status_on_duty_value.to_s.strip
+
+        # 如果没有配置工作状态字段，默认所有用户都在岗
+        return users.to_a if field_name.blank? || on_duty_value.blank?
+
+        status_field = CustomField.find_by(type: 'UserCustomField', name: field_name)
+        # 如果找不到工作状态字段，默认所有用户都在岗
+        return users.to_a unless status_field
+
+        values = CustomValue
+          .where(customized_type: 'Principal', custom_field_id: status_field.id, customized_id: users.select(:id))
+          .pluck(:customized_id, :value)
+          .to_h
+
+        # 筛选在岗用户：
+        # 1. 工作状态值等于设置的在岗值
+        # 2. 或者工作状态字段不存在/为空（默认认为在岗）
+        users.to_a.select do |u|
+          user_status = values[u.id].to_s.strip
+
+          # 如果工作状态为空，默认认为在岗
+          user_status.blank? || user_status == on_duty_value
+        end
+      rescue StandardError => e
+        @logger.error "[WebhookTaskReminder] fetch_on_duty_project_users failed: project_id=#{project.id} err=#{e.class}:#{e.message}"
+        []
       end
-
-      users = User
-        .joins(memberships: :member_roles)
-        .where(members: { project_id: project_ids })
-        .where(member_roles: { role_id: reminder_roles })
-        .where(status: User::STATUS_ACTIVE)
-        .distinct
-
-      field_name = config.work_status_field_name.to_s.strip
-      on_duty_value = config.work_status_on_duty_value.to_s.strip
-
-      # 如果没有配置工作状态字段，默认所有用户都在岗
-      return users.to_a if field_name.blank? || on_duty_value.blank?
-
-      status_field = CustomField.find_by(type: 'UserCustomField', name: field_name)
-      # 如果找不到工作状态字段，默认所有用户都在岗
-      return users.to_a unless status_field
-
-      values = CustomValue
-        .where(customized_type: 'Principal', custom_field_id: status_field.id, customized_id: users.select(:id))
-        .pluck(:customized_id, :value)
-        .to_h
-
-      # 筛选在岗用户：
-      # 1. 工作状态值等于设置的在岗值
-      # 2. 或者工作状态字段不存在/为空（默认认为在岗）
-      users.to_a.select do |u|
-        user_status = values[u.id].to_s.strip
-
-        # 如果工作状态为空，默认认为在岗
-        user_status.blank? || user_status == on_duty_value
-      end
-    rescue StandardError => e
-      @logger.error "[WebhookTaskReminder] fetch_on_duty_project_users failed: project_id=#{project.id} err=#{e.class}:#{e.message}"
-      []
     end
 
     def build_message(config, project, now, users)
@@ -362,86 +365,91 @@ module WebhookTaskReminder
     end
 
     def lookup_phones(users)
-      phone_field = CustomField.find_by(type: 'UserCustomField', name: '手机号')
-      return {} unless phone_field
+      begin
+        phone_field = CustomField.find_by(type: 'UserCustomField', name: '手机号')
+        return {} unless phone_field
 
-      values = CustomValue
-        .where(customized_type: 'Principal', custom_field_id: phone_field.id, customized_id: users.map(&:id))
-        .pluck(:customized_id, :value)
-        .to_h
+        values = CustomValue
+          .where(customized_type: 'Principal', custom_field_id: phone_field.id, customized_id: users.map(&:id))
+          .pluck(:customized_id, :value)
+          .to_h
 
-      # 返回 user_id -> phone 的映射，没有手机号的用户映射为 nil
-      user_phones = {}
-      users.each do |u|
-        user_phones[u.id] = if values[u.id].present?
-                              values[u.id].to_s.strip
-                            else
-                              nil
-                            end
-      end
+        # 返回 user_id -> phone 的映射，没有手机号的用户映射为 nil
+        user_phones = {}
+        users.each do |u|
+          user_phones[u.id] = if values[u.id].present?
+                                values[u.id].to_s.strip
+                              else
+                                nil
+                              end
+        end
 
-      user_phones
-    rescue StandardError => e
+        user_phones
+      rescue StandardError => e
       @logger.error "[WebhookTaskReminder] lookup_phones failed: #{e.message}"
       {}
     end
 
     # 发送告警通知
     def send_alert(config, title, content)
-      # 从全局插件设置中获取告警配置
-      plugin_settings = Setting.plugin_redmine_webhook || {}
-      return unless plugin_settings[:alert_enabled] && plugin_settings[:alert_webhook_url].present?
+      begin
+        # 从全局插件设置中获取告警配置
+        plugin_settings = Setting.plugin_redmine_webhook || {}
+        return unless plugin_settings[:alert_enabled] && plugin_settings[:alert_webhook_url].present?
 
-      message = {
-        msgtype: 'text',
-        text: {
-          content: "【告警】#{title}\n\n#{content}"
-        },
-        at: {
-          isAtAll: false
+        message = {
+          msgtype: 'text',
+          text: {
+            content: "【告警】#{title}\n\n#{content}"
+          },
+          at: {
+            isAtAll: false
+          }
         }
-      }
 
-      # 创建临时配置对象用于发送告警
-      alert_config = OpenStruct.new(
-        webhook_url: plugin_settings[:alert_webhook_url],
-        secret_token: plugin_settings[:alert_secret_token],
-        enabled: true,
-        project: config.project
-      )
+        # 创建临时配置对象用于发送告警
+        alert_config = OpenStruct.new(
+          webhook_url: plugin_settings[:alert_webhook_url],
+          secret_token: plugin_settings[:alert_secret_token],
+          enabled: true,
+          project: config.project
+        )
 
-      # 使用WebhookNotifier发送告警
-      result = WebhookNotifier.send_custom_message(alert_config, message)
-      
-      if result
-        @logger.info "[WebhookTaskReminder] Alert sent successfully: #{title}"
-      else
-        @logger.error "[WebhookTaskReminder] Failed to send alert: #{title}"
+        # 使用WebhookNotifier发送告警
+        result = WebhookNotifier.send_custom_message(alert_config, message)
+        
+        if result
+          @logger.info "[WebhookTaskReminder] Alert sent successfully: #{title}"
+        else
+          @logger.error "[WebhookTaskReminder] Failed to send alert: #{title}"
+        end
+      rescue StandardError => e
+        @logger.error "[WebhookTaskReminder] Failed to send alert: #{e.message}"
       end
-    rescue StandardError => e
-      @logger.error "[WebhookTaskReminder] Failed to send alert: #{e.message}"
     end
 
     # 检查是否被子项目的禁用规则排除
     def excluded_by_parent_project?(config)
-      project = config.project
-      return false unless project.parent
+      begin
+        project = config.project
+        return false unless project.parent
 
-      # 检查所有父项目
-      parent = project.parent
-      while parent
-        parent_config = WebhookConfig.find_by(project_id: parent.id)
-        if parent_config && parent_config.task_reminder_disable_sub_projects
-          @logger.info "[WebhookTaskReminder] Project #{project.id} excluded by parent project #{parent.id} (task_reminder_disable_sub_projects=true)"
-          return true
+        # 检查所有父项目
+        parent = project.parent
+        while parent
+          parent_config = WebhookConfig.find_by(project_id: parent.id)
+          if parent_config && parent_config.task_reminder_disable_sub_projects
+            @logger.info "[WebhookTaskReminder] Project #{project.id} excluded by parent project #{parent.id} (task_reminder_disable_sub_projects=true)"
+            return true
+          end
+          parent = parent.parent
         end
-        parent = parent.parent
-      end
 
-      false
-    rescue StandardError => e
-      @logger.error "[WebhookTaskReminder] excluded_by_parent_project? failed: #{e.message}"
-      false
+        false
+      rescue StandardError => e
+        @logger.error "[WebhookTaskReminder] excluded_by_parent_project? failed: #{e.message}"
+        false
+      end
     end
   end
 end
