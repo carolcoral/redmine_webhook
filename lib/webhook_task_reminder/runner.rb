@@ -386,8 +386,9 @@ module WebhookTaskReminder
 
         user_phones
       rescue StandardError => e
-      @logger.error "[WebhookTaskReminder] lookup_phones failed: #{e.message}"
-      {}
+        @logger.error "[WebhookTaskReminder] lookup_phones failed: #{e.message}"
+        {}
+      end
     end
 
     # 发送告警通知
