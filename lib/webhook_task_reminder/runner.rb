@@ -24,12 +24,25 @@ module WebhookTaskReminder
 
       # 获取当前服务器的IP地址
       current_ip = get_current_ip
-      @logger.info "[WebhookTaskReminder] Current server IP: #{current_ip}"
+      @logger.info "[WebhookTaskReminder] ============================================"
+      @logger.info "[WebhookTaskReminder] Tick started at #{now.strftime('%Y-%m-%d %H:%M:%S')} - Current server IP: #{current_ip}"
 
       # 检查全局IP白名单（从插件设置中获取）
-      unless ip_allowed?(current_ip)
-        @logger.info "[WebhookTaskReminder] IP #{current_ip} not in whitelist, skipping all tasks"
-        return
+      plugin_settings = Setting.plugin_redmine_webhook || {}
+      whitelist_text = plugin_settings[:ip_whitelist].to_s.strip
+      whitelist = whitelist_text.blank? ? [] : whitelist_text.split(/\r?\n/).map(&:strip).reject(&:blank?)
+
+      @logger.info "[WebhookTaskReminder] Configured IP whitelist: #{whitelist.inspect}"
+
+      if whitelist.present?
+        if whitelist.include?(current_ip)
+          @logger.info "[WebhookTaskReminder] IP #{current_ip} is in whitelist, proceeding with tasks"
+        else
+          @logger.warn "[WebhookTaskReminder] IP #{current_ip} is NOT in whitelist (#{whitelist.inspect}), skipping all tasks"
+          return
+        end
+      else
+        @logger.info "[WebhookTaskReminder] IP whitelist is empty, allowing all IPs (backward compatible)"
       end
 
       # 获取启用了任务提醒的配置
@@ -40,6 +53,7 @@ module WebhookTaskReminder
         WebhookConfig.none
       end
 
+      processed_count = 0
       configs.includes(:project).find_each do |config|
           next unless config.enabled?
           next unless config.project&.module_enabled?(:webhook)
@@ -48,9 +62,20 @@ module WebhookTaskReminder
           next if excluded_by_parent_project?(config)
 
           if due_now?(config, now)
-            run_for_project(config, now, current_ip)
+            # 使用分布式锁防止重复发送（基于项目ID和时间分钟）
+            lock_key = "webhook_task_reminder:lock:#{config.project_id}:#{now.strftime('%Y%m%d%H%M')}"
+            if acquire_lock(lock_key, 300) # 锁5分钟
+              processed_count += 1
+              run_for_project(config, now, current_ip)
+              release_lock(lock_key)
+            else
+              @logger.info "[WebhookTaskReminder] Skipping project #{config.project_id} - already processed in this minute"
+            end
           end
         end
+
+      @logger.info "[WebhookTaskReminder] Tick completed - processed #{processed_count} projects, server IP: #{current_ip}"
+      @logger.info "[WebhookTaskReminder] ============================================"
     rescue StandardError => e
       @logger.error "[WebhookTaskReminder] tick failed: #{e.class}:#{e.message}"
       @logger.error e.backtrace.first(10).join("\n")
@@ -88,13 +113,49 @@ module WebhookTaskReminder
       whitelist_text = plugin_settings[:ip_whitelist].to_s.strip
 
       # 如果白名单为空或未设置，允许所有IP执行（向后兼容）
-      return true if whitelist_text.blank?
+      if whitelist_text.blank?
+        @logger.debug "[WebhookTaskReminder] IP whitelist is empty, allowing all IPs"
+        return true
+      end
 
       # 将多行文本转换为IP数组
       whitelist = whitelist_text.split(/\r?\n/).map(&:strip).reject(&:blank?)
 
       # 检查当前IP是否在白名单中
-      whitelist.include?(current_ip)
+      allowed = whitelist.include?(current_ip)
+      @logger.debug "[WebhookTaskReminder] IP check: #{current_ip} in whitelist #{whitelist.inspect} = #{allowed}"
+      allowed
+    end
+
+    # 获取分布式锁（基于Rails.cache）
+    def acquire_lock(lock_key, ttl_seconds = 300)
+      # 使用 fetch 并设置过期时间实现锁
+      # 如果 key 不存在则设置并返回 true，如果存在则返回 false
+      lock_value = Time.now.to_i.to_s
+      if @cache.fetch(lock_key, expires_in: ttl_seconds) { lock_value }
+        # 检查是否是刚刚获取的锁（避免删除他人持有的锁）
+        current = @cache.read(lock_key)
+        if current == lock_value
+          @logger.debug "[WebhookTaskReminder] Acquired lock: #{lock_key}"
+          return true
+        end
+      end
+      @logger.debug "[WebhookTaskReminder] Failed to acquire lock (already held): #{lock_key}"
+      false
+    rescue => e
+      @logger.warn "[WebhookTaskReminder] Lock error #{lock_key}: #{e.message}"
+      true # 失败时允许执行，避免完全阻塞
+    end
+
+    # 释放分布式锁
+    def release_lock(lock_key)
+      begin
+        @cache.delete(lock_key)
+        @logger.debug "[WebhookTaskReminder] Released lock: #{lock_key}"
+      rescue => e
+        @logger.warn "[WebhookTaskReminder] Failed to release lock #{lock_key}: #{e.message}"
+      end
+    end
     end
 
     def due_now?(config, now)
