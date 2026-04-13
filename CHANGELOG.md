@@ -1,5 +1,36 @@
 # 更新日志 (Changelog)
 
+## [1.0.5] - 配置优化与防重发改进
+
+### 🚀 新增功能
+
+- **告警通知设置**：移至「管理 → 插件 → 配置」，全局统一管理
+- **IP白名单设置**：移至插件管理页面，由管理员统一配置
+- **全局IP检查**：任务提醒执行前先验证IP白名单，避免无效请求
+
+### 🔧 修复改进
+
+- **防重复发送**：定时器改为60秒扫描 + 项目级缓存锁双重机制
+- **日志增强**：详细记录服务器IP、白名单配置、执行状态
+- **代码清理**：移除项目级告警和IP白名单字段相关代码
+
+### 🐛 修复的Bug
+
+1. IP白名单检查逻辑问题导致重复发送
+2. 多容器部署重复发送提醒
+
+### 📝 升级说明
+
+```bash
+cd /path/to/redmine
+git pull origin v1.0.5
+bundle exec rake redmine:plugins:migrate RAILS_ENV=production
+bundle exec rake tmp:cache:clear RAILS_ENV=production
+touch tmp/restart.txt
+```
+
+---
+
 ## [1.0.4] - 企业级部署优化
 
 ### 🚀 新增功能
