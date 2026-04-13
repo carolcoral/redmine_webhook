@@ -97,15 +97,11 @@
         <%= hidden_field_tag "webhook_config[task_reminder_roles][]", "", :id => "task_reminder_roles_empty_hidden" %>
       </div>
 
-      <p id="task_reminder_ip_whitelist_options">
-        <%= f.label :task_reminder_ip_whitelist, l(:label_task_reminder_ip_whitelist) %>
-        <%= f.text_area :task_reminder_ip_whitelist, 
-            value: @webhook_config.task_reminder_ip_whitelist&.join("\n"),
-            rows: 4, 
-            cols: 60,
-            style: 'width: 100%; box-sizing: border-box; font-family: monospace;' %>
-        <em class="info"><%= l(:text_task_reminder_ip_whitelist_info) %></em>
-      </p>
+      <div style="margin-top: 15px; padding: 10px; background-color: #fff3cd; border: 1px solid #ffc107; border-radius: 4px;">
+        <p style="margin: 0; color: #856404; font-size: 13px;">
+          <strong>提示：</strong>IP白名单设置已移至<strong>「管理 → 插件 → Webhook插件 → 配置」</strong>页面进行统一管理。
+        </p>
+      </div>
     </div>
 
     <div class="box" style="margin-top: 10px; border: 1px solid #eee; padding: 10px;">

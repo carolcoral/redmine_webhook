@@ -144,8 +144,7 @@ class WebhookSettingsController < ApplicationController
       :work_status_field_name,
       :work_status_on_duty_value,
       enabled_statuses: [],
-      task_reminder_roles: [],
-      task_reminder_ip_whitelist: []
+      task_reminder_roles: []
     )
     
     # 单独处理 status_templates，因为它包含动态键
@@ -166,17 +165,6 @@ class WebhookSettingsController < ApplicationController
     permitted[:task_reminder_roles] = permitted[:task_reminder_roles].reject(&:blank?).map(&:to_i)
     if permitted[:task_reminder_roles].empty?
       permitted[:task_reminder_roles] = Role.where(builtin: false).pluck(:id)
-    end
-
-    # 处理IP白名单 - 将文本区域的多行输入转换为数组
-    if params[:webhook_config][:task_reminder_ip_whitelist].present?
-      permitted[:task_reminder_ip_whitelist] = params[:webhook_config][:task_reminder_ip_whitelist]
-        .to_s
-        .split(/\r?\n/)
-        .map(&:strip)
-        .reject(&:blank?)
-    else
-      permitted[:task_reminder_ip_whitelist] = []
     end
 
     permitted
@@ -217,7 +205,6 @@ class WebhookSettingsController < ApplicationController
           work_status_field_name: @webhook_config.work_status_field_name,
           work_status_on_duty_value: @webhook_config.work_status_on_duty_value,
           task_reminder_roles: @webhook_config.task_reminder_roles,
-          task_reminder_ip_whitelist: @webhook_config.task_reminder_ip_whitelist,
           updated_at: Time.now
         }
 
@@ -278,8 +265,7 @@ class WebhookSettingsController < ApplicationController
       work_status_field_name: '工作状态',
       work_status_on_duty_value: '在岗',
       task_reminder_disable_sub_projects: false,
-      task_reminder_roles: [],
-      task_reminder_ip_whitelist: []
+      task_reminder_roles: []
     }
 
     task_reminder_fields.each do |field, default_value|

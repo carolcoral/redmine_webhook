@@ -26,6 +26,12 @@ module WebhookTaskReminder
       current_ip = get_current_ip
       @logger.info "[WebhookTaskReminder] Current server IP: #{current_ip}"
 
+      # 检查全局IP白名单（从插件设置中获取）
+      unless ip_allowed?(current_ip)
+        @logger.info "[WebhookTaskReminder] IP #{current_ip} not in whitelist, skipping all tasks"
+        return
+      end
+
       # 获取启用了任务提醒的配置
       configs = if WebhookConfig.column_names.include?('task_reminder_enabled')
         WebhookConfig.where(task_reminder_enabled: true)
@@ -40,12 +46,6 @@ module WebhookTaskReminder
 
           # 检查是否被子项目禁用规则排除
           next if excluded_by_parent_project?(config)
-
-          # 检查IP白名单
-          unless ip_allowed?(config, current_ip)
-            @logger.info "[WebhookTaskReminder] IP #{current_ip} not in whitelist for project #{config.project_id}, skipping"
-            next
-          end
 
           if due_now?(config, now)
             run_for_project(config, now, current_ip)
@@ -81,13 +81,18 @@ module WebhookTaskReminder
       '127.0.0.1'
     end
 
-    # 检查当前IP是否在白名单中
-    def ip_allowed?(config, current_ip)
-      whitelist = config.task_reminder_ip_whitelist
-      
+    # 检查当前IP是否在白名单中（从全局插件设置中获取）
+    def ip_allowed?(current_ip)
+      # 从全局插件设置中获取IP白名单
+      plugin_settings = Setting.plugin_redmine_webhook || {}
+      whitelist_text = plugin_settings[:ip_whitelist].to_s.strip
+
       # 如果白名单为空或未设置，允许所有IP执行（向后兼容）
-      return true if whitelist.blank? || !whitelist.is_a?(Array)
-      
+      return true if whitelist_text.blank?
+
+      # 将多行文本转换为IP数组
+      whitelist = whitelist_text.split(/\r?\n/).map(&:strip).reject(&:blank?)
+
       # 检查当前IP是否在白名单中
       whitelist.include?(current_ip)
     end

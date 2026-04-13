@@ -40,7 +40,8 @@ Redmine::Plugin.register :redmine_webhook do
   settings default: {
     alert_enabled: false,
     alert_webhook_url: '',
-    alert_secret_token: ''
+    alert_secret_token: '',
+    ip_whitelist: ''
   }, partial: 'settings/redmine_webhook/webhook_alert_settings',
      name: 'webhook_alert_settings',
      title: :label_alert_settings
